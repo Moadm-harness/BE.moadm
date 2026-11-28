@@ -49,7 +49,11 @@ func (s *Survey) Compose(answers Answers) (Composition, error) {
 	if err := s.ValidateAnswers(answers); err != nil {
 		return Composition{}, err
 	}
-	tool := answers[s.ToolQuestionID][0]
+	var tool string
+	// Why: Check guarantees one tool answer, but a catalog that was only parsed may not.
+	if picked := answers[s.ToolQuestionID]; len(picked) > 0 {
+		tool = picked[0]
+	}
 	set := fragmentSet{}
 	for _, q := range s.Questions {
 		picked := answers[q.ID]
