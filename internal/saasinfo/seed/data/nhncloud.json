@@ -1,0 +1,123 @@
+{
+  "id": "nhncloud",
+  "name": "NHN Cloud",
+  "category": "iaas",
+  "summary": "NHN클라우드가 운영하는 국내 퍼블릭 클라우드입니다. Instance·GPU Instance·NHN Kubernetes Service·RDS·Object Storage 등을 제공하고, 공공·게임·금융 분야와 GPU 기반 AI 인프라에 집중합니다. 한국(판교·평촌·광주)과 일본(도쿄) 리전을 운영합니다.",
+  "website": "https://www.nhncloud.com",
+  "pricing_summary": "서비스·리전별 종량 요금제입니다. 공식 요금 페이지와 요금 계산기에서 한국(판교·평촌·광주)·일본(도쿄) 리전별로 Compute·Container·Network·Storage·Database 등 서비스 요금표를 제공하고, 맞춤 견적도 요청할 수 있습니다.",
+  "free_tier": "결제 수단을 등록하면 무료 크레딧을 신청할 수 있습니다. 2024년 3월 공식 블로그 기준 신규 회원에게 20만 크레딧을 지급일로부터 1년간 제공하며, Notification·GPU Instance·마켓플레이스는 제외됩니다. 상시 무료 티어는 확인하지 못했습니다.",
+  "pricing_as_of": "2026-11-29",
+  "pricing_source_url": "https://www.nhncloud.com/kr/pricing",
+  "korea_region": "있음 (한국 판교·평촌·광주 리전)",
+  "pros": [
+    "판교·평촌 자체 데이터센터로 국내 리전을 이중화해 운영",
+    "공공기관 클라우드 사업 수주 실적이 풍부해 공공 입찰에 유리하다는 평가",
+    "NHN Cloud 엔지니어가 진행하는 무료 교육과 시나리오형 실습 제공",
+    "RDS for MySQL·Object Storage 등으로 3계층 구조를 쉽게 구성",
+    "자체 AI 데이터센터 기반 GPUaaS 제공"
+  ],
+  "cons": [
+    "같은 사양 비교에서 소형 서버 요금이 국내 6곳 중 가장 비싸다는 분석",
+    "서버 요금에 디스크가 빠져 있어 디스크 비용이 별도로 붙음",
+    "연결하지 않은 플로팅 IP·블록 스토리지·이미지·백업도 계속 과금됨",
+    "NKS에서 기본 CNI(Calico) 교체는 공식 지원 시나리오로 보기 어려움"
+  ],
+  "features": [
+    "Instance·GPU Instance·Cloud Functions·Auto Scale",
+    "NHN Kubernetes Service(NKS)",
+    "RDS for MySQL 관리형 데이터베이스",
+    "Object Storage와 정적 웹사이트 호스팅",
+    "GPU 구독형 AI 인프라(GPUaaS)",
+    "한국 판교·평촌·광주와 일본 도쿄 리전"
+  ],
+  "reviews": [
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory Devlos Archive",
+      "url": "https://devlos.tistory.com/122",
+      "title": "NHN 클라우드 교육 수강 후기",
+      "excerpt": "NHN Cloud 기반으로 공공 SaaS를 구축하며 CSAP 인증을 준비하는 팀이 Essentials·Architecting·Advanced 교육을 들은 후기. 실제 사례 중심 설명과 시나리오형 LAB이 도움이 되었고, 아키텍처 설계 실습 뒤 피드백 시간이 조금 더 있었으면 좋겠다고 함.",
+      "sentiment": "positive",
+      "topics": ["docs", "compliance", "support"],
+      "published_at": "2026-03-08",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory 방구석 IT",
+      "url": "https://it-giho.tistory.com/entry/k8s-NHN-Cloud-%EB%AA%A8%EB%8B%88%ED%84%B0%EB%A7%81-NKS-Cilium-Chaining-Hubble-1",
+      "title": "[k8s] [NHN Cloud] [모니터링] NKS Cilium Chaining + Hubble",
+      "excerpt": "NKS 기본 Calico를 Cilium으로 완전히 바꾸는 실험은 metrics-server 응답 경로 문제로 운영 후보에서 제외했고, Calico를 유지한 채 Cilium chaining과 Hubble로 네트워크 관측만 추가했다는 기록. NKS에서 CNI 변경은 공식 지원 시나리오로 보기 어렵다고 정리함.",
+      "sentiment": "mixed",
+      "topics": ["kubernetes", "networking", "observability"],
+      "published_at": "2026-06-01",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory nemonemonemo.log",
+      "url": "https://nemonemonemo.tistory.com/140",
+      "title": "클라우드 | 리소스 삭제 순서와 비용이 새는 지점",
+      "excerpt": "NHN Cloud 교육의 리소스 삭제 실습 정리. 스케일링 그룹이 살아 있으면 인스턴스를 지워도 다시 생기고, 플로팅 IP·블록 스토리지·이미지·백업은 연결되지 않아도 과금되므로 켜 두는 것 자체가 비용이라고 정리함.",
+      "sentiment": "mixed",
+      "topics": ["billing", "scaling"],
+      "published_at": "2026-11-06",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory nemonemonemo.log",
+      "url": "https://nemonemonemo.tistory.com/138",
+      "title": "클라우드 | 관리형 DB와 오브젝트 스토리지로 3계층 완성하기",
+      "excerpt": "NHN Cloud 교육 실습에서 RDS for MySQL을 Private Subnet에 두고 웹서버에서만 접근하게 하며, Object Storage로 정적 페이지를 올려 3계층 구조를 완성한 정리. 네 번의 실습이 한 구조로 이어지는 점이 가장 좋았다고 함.",
+      "sentiment": "positive",
+      "topics": ["database", "storage", "networking"],
+      "published_at": "2026-11-06",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "blog",
+      "source_name": "FutureInfra 블로그",
+      "url": "https://futureinfra.ai/blog/cloud-compare",
+      "title": "국내 클라우드 서버 비교 2026 — 4코어·8GB 월 5.5만~17만 원, 6곳 요금표",
+      "excerpt": "자사 서비스를 포함해 국내 6곳의 공식 요금표를 같은 사양으로 비교한 글. 1코어·1GB에서 NHN클라우드 t2.c1m1이 디스크 50GB를 더해 월 24,893원으로 가장 비쌌고, NHN은 서버 요금에 디스크가 빠져 있다고 지적함.",
+      "sentiment": "negative",
+      "topics": ["pricing", "storage"],
+      "published_at": "2026-11-04",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "blog",
+      "source_name": "트렌드 노트",
+      "url": "https://blog.calctools.co.kr/tech/korea-cloud-comparison-2026",
+      "title": "국내 클라우드 4사, 같은 사양에 1년 50만 원 차이 — 트렌드 노트",
+      "excerpt": "4vCPU·16GB·100GB SSD 기준 국내 4사 비교에서 NHN Cloud는 월 201,600원으로 중간 가격이라는 글. 공공기관 클라우드 사업 수주 실적이 풍부해 지자체·교육청 입찰에 유리하고, 자체 AI 데이터센터 기반 GPUaaS도 운영한다고 정리함.",
+      "sentiment": "mixed",
+      "topics": ["pricing", "compliance", "ai"],
+      "published_at": "2026-06-09",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "blog",
+      "source_name": "스피디 블로그",
+      "url": "https://www.speedykorea.com/blog/why-use-nhncloud-4reasons",
+      "title": "NHN클라우드를 사용해야 하는 4가지 이유 – AWS·Azure 등 경쟁 클라우드와 비교",
+      "excerpt": "NHN Cloud 협력사 블로그의 비교 글. 판교·평촌 자체 IDC 이중화, 원화 과금으로 환율 영향이 없는 점, AWS·GCP보다 저렴한 트래픽 요금, 한게임 운영에서 나온 게임 특화 인프라를 강점으로 꼽음.",
+      "sentiment": "positive",
+      "topics": ["korea-region", "pricing", "reliability"],
+      "published_at": "2026-02-04",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "blog",
+      "source_name": "파이낸셜뉴스",
+      "url": "https://www.fnnews.com/news/202608131011063158",
+      "title": "NHN클라우드, 장애에도 끊김 없는 대구 공공 클라우드 구축",
+      "excerpt": "NHN클라우드가 티맥스티베로와 고가용성 DB 솔루션 티베로 TAC를 클라우드에서 검증하고 대구 민관협력형 클라우드에 적용했다는 기사. TAC 가상머신을 서로 다른 하이퍼바이저에 나눠 배치해 서버 한 곳에 장애가 나도 서비스를 이어가게 했다고 함.",
+      "sentiment": "positive",
+      "topics": ["reliability", "database", "compliance"],
+      "published_at": "2026-08-13",
+      "verified_at": "2026-11-29"
+    }
+  ]
+}
