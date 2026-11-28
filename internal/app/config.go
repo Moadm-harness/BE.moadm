@@ -11,17 +11,17 @@ import (
 )
 
 const (
-	defaultPort        = 8080
-	defaultDBPath      = "./data/moadm.db"
-	minSecretBytes     = 32
-	placeholderPrefix  = "CHANGE_ME_"
-	envPort            = "MOADM_PORT"
-	envDBPath          = "MOADM_DB_PATH"
-	envJWTSecret       = "MOADM_JWT_SECRET"
-	envKeySecret       = "MOADM_KEY_ENCRYPTION_SECRET"
-	envPublicBaseURL   = "MOADM_PUBLIC_BASE_URL"
-	envAllowedOrigins  = "MOADM_CORS_ALLOWED_ORIGINS"
-	corsWildcardMarker = "*"
+	defaultPort          = 8080
+	defaultDBPath        = "./data/moadm.db"
+	minSecretBytes       = 32
+	placeholderPrefix    = "CHANGE_ME_"
+	envPort              = "MOADM_PORT"
+	envDBPath            = "MOADM_DB_PATH"
+	envJWTKeyName        = "MOADM_JWT_SECRET"
+	envEncryptionKeyName = "MOADM_KEY_ENCRYPTION_SECRET"
+	envPublicBaseURL     = "MOADM_PUBLIC_BASE_URL"
+	envAllowedOrigins    = "MOADM_CORS_ALLOWED_ORIGINS"
+	corsWildcardMarker   = "*"
 )
 
 // Config is the validated server configuration.
@@ -55,11 +55,11 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 		cfg.DBPath = raw
 	}
 
-	cfg.JWTSecret = get(envJWTSecret)
-	cfg.KeyEncryptionSecret = get(envKeySecret)
-	problems = append(problems, checkSecret(envJWTSecret, cfg.JWTSecret), checkSecret(envKeySecret, cfg.KeyEncryptionSecret))
+	cfg.JWTSecret = get(envJWTKeyName)
+	cfg.KeyEncryptionSecret = get(envEncryptionKeyName)
+	problems = append(problems, checkSecret(envJWTKeyName, cfg.JWTSecret), checkSecret(envEncryptionKeyName, cfg.KeyEncryptionSecret))
 	if cfg.JWTSecret != "" && cfg.JWTSecret == cfg.KeyEncryptionSecret {
-		problems = append(problems, fmt.Errorf("%s must differ from %s", envKeySecret, envJWTSecret))
+		problems = append(problems, fmt.Errorf("%s must differ from %s", envEncryptionKeyName, envJWTKeyName))
 	}
 
 	cfg.PublicBaseURL = get(envPublicBaseURL)

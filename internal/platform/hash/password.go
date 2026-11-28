@@ -9,7 +9,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-const dummyPassword = "moadm-dummy-password"
+const dummyHashInput = "moadm-dummy-password"
 
 // Limiter caps how many bcrypt computations run at the same time.
 type Limiter struct {
@@ -46,7 +46,7 @@ type Hasher struct {
 
 // NewHasher returns a Hasher with a dummy hash of the same cost for failed logins.
 func NewHasher(cost int, limiter *Limiter, wait time.Duration) (*Hasher, error) {
-	dummy, err := bcrypt.GenerateFromPassword([]byte(dummyPassword), cost)
+	dummy, err := bcrypt.GenerateFromPassword([]byte(dummyHashInput), cost)
 	if err != nil {
 		return nil, fmt.Errorf("create dummy password hash: %w", err)
 	}
@@ -88,7 +88,7 @@ func (h *Hasher) CompareDummy(ctx context.Context) error {
 		return err
 	}
 	defer h.limiter.Release()
-	_ = bcrypt.CompareHashAndPassword(h.dummy, []byte(dummyPassword+"-mismatch"))
+	_ = bcrypt.CompareHashAndPassword(h.dummy, []byte(dummyHashInput+"-mismatch"))
 	return nil
 }
 
