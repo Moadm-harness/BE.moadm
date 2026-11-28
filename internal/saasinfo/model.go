@@ -1,5 +1,10 @@
 package saasinfo
 
+import (
+	"slices"
+	"strings"
+)
+
 type Category string
 
 const (
@@ -100,4 +105,24 @@ type SearchResult struct {
 	Reviews   []Review
 	Total     int
 	Truncated bool
+}
+
+// Valid reports whether c is one of Categories.
+func (c Category) Valid() bool { return slices.Contains(Categories, c) }
+
+// Valid reports whether t is one of SourceTypes.
+func (t SourceType) Valid() bool { return slices.Contains(SourceTypes, t) }
+
+// Valid reports whether s is one of Sentiments.
+func (s Sentiment) Valid() bool { return slices.Contains(Sentiments, s) }
+
+// Valid reports whether k is one of PointKinds.
+func (k PointKind) Valid() bool { return slices.Contains(PointKinds, k) }
+
+func joinValues[T ~string](values []T) string {
+	out := make([]string, 0, len(values))
+	for _, v := range values {
+		out = append(out, string(v))
+	}
+	return strings.Join(out, ", ")
 }
