@@ -113,8 +113,8 @@ func TestLoad_EC07_InvalidSeedFailsWithFileName(t *testing.T) {
 		{name: "topic not kebab-case", mutate: func(p map[string]any) { firstReview(p)["topics"] = []any{"cold start"} }},
 		{name: "duplicate topic", mutate: func(p map[string]any) { firstReview(p)["topics"] = []any{"pricing", "pricing"} }},
 		{name: "control character", mutate: func(p map[string]any) { firstReview(p)["excerpt"] = "요약\u0007" }},
-		{name: "bidi override", mutate: func(p map[string]any) { firstReview(p)["title"] = "abc‮def" }},
-		{name: "zero-width character", mutate: func(p map[string]any) { p["summary"] = "대표​IaaS" }},
+		{name: "bidi override", mutate: func(p map[string]any) { firstReview(p)["title"] = "abc\u202edef" }},
+		{name: "zero-width character", mutate: func(p map[string]any) { p["summary"] = "대표\u200bIaaS" }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
