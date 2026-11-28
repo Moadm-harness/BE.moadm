@@ -8,8 +8,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/url"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/Moadm-harness/BE.moadm/internal/auth"
@@ -63,8 +63,7 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, seedFS fs.FS) err
 	defer func() { _ = db.Close() }()
 	logger.Info("database opened", "path", dbPath)
 
-	migrations := append(append([]sqlitedb.Migration{}, store.Migrations...), auth.Migrations...)
-	if err := sqlitedb.Migrate(ctx, db, migrations); err != nil {
+	if err := sqlitedb.Migrate(ctx, db, slices.Concat(store.Migrations, auth.Migrations)); err != nil {
 		return fmt.Errorf("migrate %s: %w", dbPath, err)
 	}
 	repo := store.New(db)
@@ -73,11 +72,7 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, seedFS fs.FS) err
 	}
 	logger.Info("seed loaded", "providers", len(providers))
 
-	host := ""
-	if u, err := url.Parse(paddleBase); err == nil {
-		host = u.Host
-	}
-	logger.Info("paddle configured", "env", cfg.PaddleEnv, "host", host)
+	logger.Info("paddle configured", "env", cfg.PaddleEnv, "host", hostOf(paddleBase))
 	verifier := auth.NewVerifier(auth.VerifierConfig{
 		Fetcher:         paddle.NewClient(paddle.Config{APIKey: cfg.PaddleAPIKey, BaseURL: paddleBase}),
 		AllowedPriceIDs: cfg.AllowedPriceIDs,

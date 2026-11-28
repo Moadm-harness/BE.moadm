@@ -96,12 +96,7 @@ func (s *Service) CompareProviders(ctx context.Context, ids []string) ([]Compari
 	for _, p := range found {
 		byID[p.ID] = p
 	}
-	var missing []string
-	for _, id := range wanted {
-		if _, ok := byID[id]; !ok {
-			missing = append(missing, id)
-		}
-	}
+	missing := missingIDs(wanted, func(id string) bool { _, ok := byID[id]; return ok })
 	if len(missing) > 0 {
 		return nil, s.notFound(ctx, missing)
 	}
@@ -198,16 +193,21 @@ func (s *Service) requireExisting(ctx context.Context, ids []string) error {
 	for _, id := range valid {
 		known[id] = true
 	}
-	var missing []string
-	for _, id := range ids {
-		if !known[id] {
-			missing = append(missing, id)
-		}
-	}
+	missing := missingIDs(ids, func(id string) bool { return known[id] })
 	if len(missing) > 0 {
 		return &NotFoundError{Missing: missing, Valid: valid}
 	}
 	return nil
+}
+
+func missingIDs(ids []string, exists func(string) bool) []string {
+	var missing []string
+	for _, id := range ids {
+		if !exists(id) {
+			missing = append(missing, id)
+		}
+	}
+	return missing
 }
 
 func (s *Service) notFound(ctx context.Context, missing []string) error {

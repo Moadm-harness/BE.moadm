@@ -357,7 +357,7 @@ func dropTracking(rawQuery string) string {
 	if rawQuery == "" {
 		return ""
 	}
-	kept := make([]string, 0)
+	var kept []string
 	for _, part := range strings.Split(rawQuery, "&") {
 		key, _, _ := strings.Cut(part, "=")
 		if part == "" || strings.HasPrefix(strings.ToLower(key), "utm_") {

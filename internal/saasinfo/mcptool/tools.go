@@ -156,7 +156,7 @@ func (t *tools) compareProviders(ctx context.Context, in compareProvidersInput) 
 			ID: p.ID, Name: p.Name, Category: string(p.Category), PricingSummary: p.PricingSummary,
 			FreeTier: p.FreeTier, KoreaRegion: p.KoreaRegion,
 			Pros: orEmpty(p.Pros), Cons: orEmpty(p.Cons), Features: orEmpty(p.Features),
-			Sentiment: sentimentDTO{Positive: c.Sentiment.Positive, Negative: c.Sentiment.Negative, Mixed: c.Sentiment.Mixed},
+			Sentiment: sentimentDTO(c.Sentiment),
 		})
 	}
 	return out, nil

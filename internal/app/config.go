@@ -101,13 +101,19 @@ func (c Config) paddleBaseURL() (string, error) {
 	return c.PaddleBaseURL, nil
 }
 
+func hostOf(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return ""
+	}
+	return u.Host
+}
+
 // LogValue logs the configuration without the Paddle API key.
 func (c Config) LogValue() slog.Value {
 	host := ""
 	if base, err := c.paddleBaseURL(); err == nil {
-		if u, err := url.Parse(base); err == nil {
-			host = u.Host
-		}
+		host = hostOf(base)
 	}
 	return slog.GroupValue(
 		slog.String("addr", c.Addr),

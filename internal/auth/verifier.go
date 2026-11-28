@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -96,7 +97,15 @@ func (v *Verifier) Check(ctx context.Context, subscriptionID string) Decision {
 	if d, ok := v.cached(subscriptionID, v.cfg.Now()); ok {
 		return d
 	}
-	ch := v.group.DoChan(subscriptionID, func() (any, error) {
+	ch := v.group.DoChan(subscriptionID, func() (val any, err error) {
+		// Why: singleflight re-panics fn panics on a new goroutine, which kills the process;
+		// treat a panic like a Paddle outage instead.
+		defer func() {
+			if p := recover(); p != nil {
+				v.cfg.Logger.ErrorContext(ctx, "subscription check panicked", "panic", p, "stack", string(debug.Stack()))
+				val, err = v.fail(subscriptionID, v.cfg.Now()), nil
+			}
+		}()
 		if d, ok := v.cached(subscriptionID, v.cfg.Now()); ok {
 			return d, nil
 		}

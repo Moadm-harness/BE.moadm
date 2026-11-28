@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
@@ -74,7 +75,15 @@ func addTool[In, Out any](srv *mcp.Server, logger *slog.Logger, tool *mcp.Tool, 
 	tool.OutputSchema = outSchema
 	tool.Annotations = &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
 
-	srv.AddTool(tool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	srv.AddTool(tool, func(ctx context.Context, req *mcp.CallToolRequest) (res *mcp.CallToolResult, retErr error) {
+		// Why: go-sdk runs handlers on its own goroutine without recover,
+		// so the HTTP recoverer cannot stop a panic from killing the process.
+		defer func() {
+			if p := recover(); p != nil {
+				logger.ErrorContext(ctx, "tool panicked", "tool", tool.Name, "panic", p, "stack", string(debug.Stack()))
+				res, retErr = textError(internalError), nil
+			}
+		}()
 		in, err := decodeArgs[In](req.Params.Arguments, resolved)
 		if err != nil {
 			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: fmt.Sprintf("invalid arguments for %s: %v", tool.Name, err)}
@@ -122,5 +131,9 @@ func toolError(ctx context.Context, logger *slog.Logger, tool string, err error)
 	default:
 		logger.ErrorContext(ctx, "tool failed", "tool", tool, "error", err)
 	}
+	return textError(text)
+}
+
+func textError(text string) *mcp.CallToolResult {
 	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
 }
