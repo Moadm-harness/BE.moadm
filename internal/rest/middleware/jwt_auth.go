@@ -17,14 +17,19 @@ type TokenAuthenticator interface {
 
 // RequireJWT lets a request through only with a valid "Bearer <JWT>" header.
 func RequireJWT(auth TokenAuthenticator, log *slog.Logger) func(http.Handler) http.Handler {
+	return requireBearer(auth.Authenticate, usecase.ErrUnauthorized, log)
+}
+
+// Why: JWT and account-key auth differ only in the authenticator and the error for a missing Bearer header.
+func requireBearer(authenticate func(ctx context.Context, raw string) (string, error), missing error, log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			raw, ok := bearerToken(r)
 			if !ok {
-				httpx.RespondError(w, r, log, usecase.ErrUnauthorized)
+				httpx.RespondError(w, r, log, missing)
 				return
 			}
-			id, err := auth.Authenticate(r.Context(), raw)
+			id, err := authenticate(r.Context(), raw)
 			if err != nil {
 				httpx.RespondError(w, r, log, err)
 				return
@@ -37,5 +42,5 @@ func RequireJWT(auth TokenAuthenticator, log *slog.Logger) func(http.Handler) ht
 func bearerToken(r *http.Request) (string, bool) {
 	scheme, raw, ok := strings.Cut(r.Header.Get("Authorization"), " ")
 	raw = strings.TrimSpace(raw)
-	return raw, ok && strings.EqualFold(scheme, "Bearer") && raw != ""
+	return raw, ok && strings.EqualFold(scheme, httpx.BearerScheme) && raw != ""
 }

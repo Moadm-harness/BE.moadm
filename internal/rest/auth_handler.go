@@ -57,7 +57,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		httpx.RespondError(w, r, h.log, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, loginResponse{AccessToken: tok.Token, TokenType: "Bearer", ExpiresIn: int(tok.ExpiresIn.Seconds())})
+	httpx.JSON(w, http.StatusOK, loginResponse{AccessToken: tok.Token, TokenType: httpx.BearerScheme, ExpiresIn: int(tok.ExpiresIn.Seconds())})
 }
 
 func decodeCredentials(r *http.Request) (credentialsRequest, error) {

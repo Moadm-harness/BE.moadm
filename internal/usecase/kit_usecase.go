@@ -28,11 +28,11 @@ func NewKitUsecase(kits KitRepository, s *survey.Survey, c clock.Clock, rand io.
 func (u *KitUsecase) Create(ctx context.Context, accountID string, name kit.Name, answers survey.Answers) (kit.Kit, error) {
 	composition, err := u.survey.Compose(answers)
 	if err != nil {
-		return kit.Kit{}, err
+		return kit.Kit{}, fmt.Errorf("답변 조합 실패: %w", err)
 	}
 	id, err := token.NewUUID(u.rand)
 	if err != nil {
-		return kit.Kit{}, err
+		return kit.Kit{}, fmt.Errorf("새 Kit ID 생성 실패: %w", err)
 	}
 	now := u.clock.Now()
 	k := kit.Kit{
@@ -79,7 +79,7 @@ func (u *KitUsecase) Update(ctx context.Context, accountID, kitID string, name *
 	if answers != nil {
 		composition, err := u.survey.Compose(answers)
 		if err != nil {
-			return kit.Kit{}, err
+			return kit.Kit{}, fmt.Errorf("답변 조합 실패: %w", err)
 		}
 		ch.Answers, ch.Composition = u.survey.Normalize(answers), &composition
 	}

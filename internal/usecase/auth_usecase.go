@@ -41,7 +41,7 @@ func (u *AuthUsecase) Signup(ctx context.Context, email account.Email, password 
 	}
 	id, err := token.NewUUID(u.rand)
 	if err != nil {
-		return account.Account{}, err
+		return account.Account{}, fmt.Errorf("계정 ID 생성 실패: %w", err)
 	}
 	a := account.Account{ID: id, Email: email.String(), PasswordHash: hashed, CreatedAt: u.clock.Now()}
 	if err := u.accounts.Create(ctx, a); err != nil {
@@ -51,6 +51,7 @@ func (u *AuthUsecase) Signup(ctx context.Context, email account.Email, password 
 }
 
 // Login checks the credentials and issues an access token. Every failure gives ErrInvalidCredentials.
+// Why: it takes raw strings so a malformed email or password still pays for a dummy hash compare and gets the same 401.
 func (u *AuthUsecase) Login(ctx context.Context, rawEmail, rawPassword string) (AccessToken, error) {
 	email, emailErr := account.NewEmail(rawEmail)
 	password, passwordErr := account.NewPassword(rawPassword)
@@ -73,7 +74,7 @@ func (u *AuthUsecase) Login(ctx context.Context, rawEmail, rawPassword string) (
 	}
 	signed, err := u.tokens.Issue(a.ID, u.clock.Now())
 	if err != nil {
-		return AccessToken{}, err
+		return AccessToken{}, fmt.Errorf("토큰 발급 실패: %w", err)
 	}
 	return AccessToken{Token: signed, ExpiresIn: u.tokens.TTL()}, nil
 }

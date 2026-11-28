@@ -10,6 +10,8 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
 )
 
+const insertKey = `INSERT INTO account_keys (account_id, key_hash, key_ciphertext, key_prefix, created_at) VALUES (?, ?, ?, ?, ?)`
+
 const selectKey = `SELECT account_id, key_hash, key_ciphertext, key_prefix, created_at FROM account_keys WHERE account_id = ?`
 
 // AccountKeyRepository stores the one account key of each account.
@@ -30,8 +32,7 @@ func (r *AccountKeyRepository) GetOrCreate(ctx context.Context, candidate accoun
 	}
 	defer rollback(tx, &err)
 	if _, err = tx.ExecContext(ctx,
-		`INSERT INTO account_keys (account_id, key_hash, key_ciphertext, key_prefix, created_at) VALUES (?, ?, ?, ?, ?)
-		 ON CONFLICT (account_id) DO NOTHING`,
+		insertKey+` ON CONFLICT (account_id) DO NOTHING`,
 		candidate.AccountID, candidate.Hash, candidate.Ciphertext, candidate.Prefix, clock.Format(candidate.CreatedAt)); err != nil {
 		return account.Key{}, fmt.Errorf("insert account key: %w", err)
 	}
@@ -48,8 +49,7 @@ func (r *AccountKeyRepository) GetOrCreate(ctx context.Context, candidate accoun
 // Replace stores k as the account's only key. The previous key stops working at once.
 func (r *AccountKeyRepository) Replace(ctx context.Context, k account.Key) error {
 	_, err := r.db.ExecContext(ctx,
-		`INSERT INTO account_keys (account_id, key_hash, key_ciphertext, key_prefix, created_at) VALUES (?, ?, ?, ?, ?)
-		 ON CONFLICT (account_id) DO UPDATE SET
+		insertKey+` ON CONFLICT (account_id) DO UPDATE SET
 		     key_hash = excluded.key_hash,
 		     key_ciphertext = excluded.key_ciphertext,
 		     key_prefix = excluded.key_prefix,

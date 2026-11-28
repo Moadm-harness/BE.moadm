@@ -14,3 +14,6 @@ func AccountID(ctx context.Context) string {
 	id, _ := ctx.Value(accountIDKey{}).(string)
 	return id
 }
+
+// BearerScheme is the Authorization scheme for access tokens and account keys.
+const BearerScheme = "Bearer"

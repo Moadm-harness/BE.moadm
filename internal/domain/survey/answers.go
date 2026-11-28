@@ -1,12 +1,9 @@
 package survey
 
 import (
-	"errors"
 	"slices"
 	"strings"
 )
-
-var ErrInvalidAnswers = errors.New("invalid answers")
 
 const (
 	ReasonUnknownQuestion = "unknown_question"

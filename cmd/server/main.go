@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -10,15 +9,12 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/Moadm-harness/BE.moadm/internal/app"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey/catalog"
-	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
-	"github.com/Moadm-harness/BE.moadm/internal/platform/hash"
 )
 
 const shutdownTimeout = 15 * time.Second
@@ -52,14 +48,9 @@ func run(logger *slog.Logger) error {
 	defer stop()
 
 	opts := app.Options{
-		Survey:          s,
-		Clock:           clock.System{},
-		BcryptCost:      app.DefaultBcryptCost,
-		HashLimiter:     hash.NewLimiter(runtime.NumCPU()),
-		HashWaitTimeout: app.DefaultHashWaitTimeout,
-		Rand:            rand.Reader,
-		Logger:          logger,
-		MigrationsFS:    app.EmbeddedMigrations(),
+		Survey:       s,
+		Logger:       logger,
+		MigrationsFS: app.EmbeddedMigrations(),
 	}
 	db, err := app.OpenDatabase(ctx, cfg.DBPath, opts.MigrationsFS)
 	if err != nil {

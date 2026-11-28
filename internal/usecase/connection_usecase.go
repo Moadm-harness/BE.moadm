@@ -58,7 +58,7 @@ func (u *ConnectionUsecase) Connect(ctx context.Context, accountID, kitID string
 	}
 	candidate, _, err := u.newKey(accountID)
 	if err != nil {
-		return IssuedKey{}, err
+		return IssuedKey{}, fmt.Errorf("계정의 키 생성 실패: %w", err)
 	}
 	stored, err := u.keys.GetOrCreate(ctx, candidate)
 	if err != nil {
@@ -66,7 +66,7 @@ func (u *ConnectionUsecase) Connect(ctx context.Context, accountID, kitID string
 	}
 	raw, err := u.open(accountID, stored)
 	if err != nil {
-		return IssuedKey{}, err
+		return IssuedKey{}, fmt.Errorf("계정의 키 복호화 실패: %w", err)
 	}
 	return IssuedKey{Raw: raw, Prefix: stored.Prefix, CreatedAt: stored.CreatedAt}, nil
 }
@@ -75,7 +75,7 @@ func (u *ConnectionUsecase) Connect(ctx context.Context, accountID, kitID string
 func (u *ConnectionUsecase) Rotate(ctx context.Context, accountID string) (IssuedKey, error) {
 	k, raw, err := u.newKey(accountID)
 	if err != nil {
-		return IssuedKey{}, err
+		return IssuedKey{}, fmt.Errorf("계정의 키 생성 실패: %w", err)
 	}
 	if err := u.keys.Replace(ctx, k); err != nil {
 		return IssuedKey{}, fmt.Errorf("rotate account key: %w", err)
