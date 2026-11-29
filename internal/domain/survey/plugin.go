@@ -35,8 +35,10 @@ type Plugin struct {
 	Marketplace string `json:"marketplace"`
 	Title       string `json:"title"`
 	Description string `json:"description"`
-	// Tags all raise the score. Core lists the tags that qualify the plugin: at least one must match.
-	// Why: broad tags such as "quality" must not bring a frontend plugin into a backend kit.
+	// Tags all raise the score. Core lists what qualifies the plugin: at least one entry must match.
+	// An entry is one tag, or tags joined by "+" that must all be present ("backend+dev").
+	// Why: broad tags such as "quality" must not bring a frontend plugin into a backend kit,
+	// and a developer harness must not be offered to a beginner who only builds a web app.
 	Tags     []string `json:"tags"`
 	Core     []string `json:"core"`
 	Requires []string `json:"requires,omitempty"`
@@ -102,6 +104,16 @@ func (s *Survey) answerTags(answers Answers) map[string]bool {
 	return tags
 }
 
+// coreMatches reports whether every tag of a core entry is among the answer tags.
+func coreMatches(entry string, tags map[string]bool) bool {
+	for _, t := range strings.Split(entry, "+") {
+		if !tags[t] {
+			return false
+		}
+	}
+	return true
+}
+
 type pluginHit struct {
 	plugin  Plugin
 	matched []string
@@ -121,7 +133,13 @@ func (s *Survey) pickPlugins(answers Answers) ([]ComposedPlugin, []string) {
 				matched = append(matched, t)
 			}
 		}
-		if !slices.ContainsFunc(p.Core, func(t string) bool { return tags[t] }) {
+		coreHits := 0
+		for _, entry := range p.Core {
+			if coreMatches(entry, tags) {
+				coreHits++
+			}
+		}
+		if coreHits == 0 {
 			continue
 		}
 		// Why: an unvetted plugin runs code on the user's machine, so it is never recommended.
@@ -129,12 +147,7 @@ func (s *Survey) pickPlugins(answers Answers) ([]ComposedPlugin, []string) {
 			warnings = append(warnings, "검수되지 않은 plugin을 뺐습니다: "+p.ID)
 			continue
 		}
-		score := len(matched)
-		for _, t := range p.Core {
-			if tags[t] {
-				score += coreWeight - 1
-			}
-		}
+		score := len(matched) + coreHits*(coreWeight-1)
 		hits = append(hits, pluginHit{plugin: p, matched: matched, score: score})
 	}
 	// Why: a stable sort keeps catalog order for equal scores, so the same answers give the same list.
@@ -307,9 +320,11 @@ func (c *checker) plugins() {
 		if len(p.Core) == 0 {
 			c.fail("%s: core is required", where)
 		}
-		for _, t := range p.Core {
-			if !tagSeen[t] {
-				c.fail("%s: core tag %q must also be in tags", where, t)
+		for _, entry := range p.Core {
+			for _, t := range strings.Split(entry, "+") {
+				if !tagSeen[t] {
+					c.fail("%s: core tag %q must also be in tags", where, t)
+				}
 			}
 		}
 		for _, id := range p.Requires {

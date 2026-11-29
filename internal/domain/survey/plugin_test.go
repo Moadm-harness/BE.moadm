@@ -251,3 +251,35 @@ func TestPlugins_CheckRejectsBadCatalog(t *testing.T) {
 		})
 	}
 }
+
+// A core entry joined by "+" needs every tag. One of the tags alone must not qualify the plugin.
+func TestPlugins_CoreEntryWithPlusNeedsAllTags(t *testing.T) {
+	s := pluginSurvey(t, func(s *survey.Survey) {
+		s.Plugins = append(s.Plugins, survey.Plugin{
+			ID: "and-kit", Marketplace: "own", Title: "and", Description: "d",
+			Tags: []string{"backend", "security"}, Core: []string{"backend+security"}, Vetted: true,
+		})
+	})
+	if err := s.Check(); err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	if got := pluginIDs(composeFor(t, s, "claude", "be")); slices.Contains(got, "and-kit") {
+		t.Errorf("backend alone picked and-kit: %v", got)
+	}
+	if got := pluginIDs(composeFor(t, s, "claude", "sec")); slices.Contains(got, "and-kit") {
+		t.Errorf("security alone picked and-kit: %v", got)
+	}
+	if got := pluginIDs(composeFor(t, s, "claude", "be", "sec")); !slices.Contains(got, "and-kit") {
+		t.Errorf("backend and security did not pick and-kit: %v", got)
+	}
+}
+
+func TestPlugins_CheckRejectsCorePartOutsideTags(t *testing.T) {
+	s := pluginSurvey(t, func(s *survey.Survey) {
+		s.Plugins[1].Core = []string{"backend+missing"}
+	})
+	err := s.Check()
+	if err == nil || !strings.Contains(err.Error(), `core tag "missing" must also be in tags`) {
+		t.Fatalf("Check error = %v, want the missing core tag named", err)
+	}
+}

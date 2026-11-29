@@ -158,6 +158,7 @@ golangci-lint run
 `internal/domain/survey/catalog/survey.json`이 질문, 조각, 조합 규칙을 정합니다. 코드는 이 파일의 내용을 모릅니다.
 
 - 지금의 내용은 기획의 미확정 초안(`DOC.true-plan/unconfirmed/survey.md`)입니다. 기획이 바뀌면 이 파일만 고칩니다.
+- 질문은 FE 퀴즈(`tool`, `goal`, `screen`, `level`, `pain`)와 같은 id와 문구입니다. FE 질문이 바뀌면 이 파일도 같이 고치고 `version`을 올립니다. 질문에서 빠진 조각은 지우지 않습니다. 이미 저장된 Kit이 그 조각을 쓰기 때문입니다.
 - 서버는 시작할 때 이 파일을 검사합니다. 위반(없는 조각 ID, 중복 ID, 잘못된 `showIf`, 모르는 규칙 타입 등)이 있으면 시작하지 않습니다.
 - 조각의 `instruction`은 원격 조회로 사용자의 AI 도구에 그대로 전달됩니다. 이 파일의 변경은 PR 리뷰가 필요합니다.
 
