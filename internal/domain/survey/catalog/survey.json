@@ -1,0 +1,126 @@
+{
+  "version": "2026-11-29-draft",
+  "toolQuestionId": "tool",
+  "fragments": [
+    {"id": "flow-fast", "category": "workflow", "name": "빠른 흐름", "description": "바로 만들고 나중에 고친다. 검사가 적다.", "instruction": "바로 만들고 나중에 고친다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "flow-plan-first", "category": "workflow", "name": "계획 먼저", "description": "계획을 보여 준 뒤에 만든다. 시작이 느리다.", "instruction": "계획을 보여 준 뒤에 만든다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "flow-strict", "category": "workflow", "name": "엄격한 검사", "description": "테스트와 리뷰를 강제한다. 테스트가 너무 많아질 수 있다.", "instruction": "테스트와 리뷰를 강제한다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "review-self", "category": "review", "name": "스스로 리뷰", "description": "AI가 만든 것을 다시 본다.", "instruction": "AI가 만든 것을 다시 본다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "review-simplify", "category": "review", "name": "코드 정리", "description": "복잡한 부분을 단순하게 바꾼다.", "instruction": "복잡한 부분을 단순하게 바꾼다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "review-security", "category": "review", "name": "보안 검사", "description": "보안 문제를 찾는다.", "instruction": "보안 문제를 찾는다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "ui-quality", "category": "ui", "name": "화면 품질", "description": "화면을 깔끔하게 만든다.", "instruction": "화면을 깔끔하게 만든다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "ui-no-ai-look", "category": "ui", "name": "AI 티 없애기", "description": "AI가 만든 것 같은 모양을 피한다.", "instruction": "AI가 만든 것 같은 모양을 피한다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "ui-design-link", "category": "ui", "name": "디자인 연결", "description": "내 디자인 파일을 읽고 그대로 만든다.", "instruction": "내 디자인 파일을 읽고 그대로 만든다.", "requiresKey": false, "external": true, "vetted": true, "unsupportedTools": []},
+    {"id": "memory-basic", "category": "memory", "name": "기본 기억", "description": "규칙과 중요한 사실을 기억한다.", "instruction": "규칙과 중요한 사실을 기억한다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "memory-long", "category": "memory", "name": "오래 가는 기억", "description": "지난 대화의 내용을 계속 기억한다.", "instruction": "지난 대화의 내용을 계속 기억한다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "info-docs", "category": "info", "name": "최신 문서", "description": "도구의 최신 사용 설명서를 읽는다.", "instruction": "도구의 최신 사용 설명서를 읽는다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "info-web-search", "category": "info", "name": "인터넷 검색", "description": "인터넷에서 찾는다. 키가 필요하다.", "instruction": "인터넷에서 찾는다.", "requiresKey": true, "external": true, "vetted": true, "unsupportedTools": []},
+    {"id": "verify-browser", "category": "verify", "name": "직접 눌러 보기", "description": "AI가 브라우저에서 화면을 눌러 보고 확인한다.", "instruction": "AI가 브라우저에서 화면을 눌러 보고 확인한다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "autonomy-ask-often", "category": "autonomy", "name": "자주 확인", "description": "작업마다 허락을 받는다.", "instruction": "작업마다 허락을 받는다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "autonomy-loop", "category": "autonomy", "name": "혼자 반복", "description": "끝날 때까지 혼자 반복한다. 잘못된 방향으로 오래 갈 수 있다.", "instruction": "끝날 때까지 혼자 반복한다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "guard-basic", "category": "safety", "name": "차단 규칙", "description": "금지한 작업을 실행 전에 막는다.", "instruction": "금지한 작업을 실행 전에 막는다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "guard-no-delete", "category": "safety", "name": "차단 규칙: 파일 지우기", "description": "파일을 지우는 작업을 실행 전에 막는다.", "instruction": "파일을 지우는 작업을 실행 전에 막는다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "guard-no-paid", "category": "safety", "name": "차단 규칙: 돈이 드는 작업", "description": "돈이 드는 작업을 실행 전에 막는다.", "instruction": "돈이 드는 작업을 실행 전에 막는다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "guard-no-production", "category": "safety", "name": "차단 규칙: 운영 중인 서비스 바꾸기", "description": "운영 중인 서비스를 바꾸는 작업을 실행 전에 막는다.", "instruction": "운영 중인 서비스를 바꾸는 작업을 실행 전에 막는다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "safety-server-read", "category": "safety", "name": "안전한 서버 접근(보기)", "description": "서버와 계정을 보기만 한다. 멈추기와 지우기는 막는다.", "instruction": "서버와 계정을 보기만 한다. 멈추기와 지우기는 막는다.", "requiresKey": true, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "safety-server-deploy", "category": "safety", "name": "안전한 서버 접근(올리기)", "description": "보기와 올리기는 허용한다. 멈추기와 지우기는 막는다.", "instruction": "보기와 올리기는 허용한다. 멈추기와 지우기는 막는다.", "requiresKey": true, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "safety-key-vault", "category": "safety", "name": "키 보관", "description": "비밀 키를 암호화해서 보관한다.", "instruction": "비밀 키를 암호화해서 보관한다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "safety-fragment-vetting", "category": "safety", "name": "조각 검수", "description": "새 조각에 위험한 지시가 있는지 검사한다.", "instruction": "새 조각에 위험한 지시가 있는지 검사한다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "safety-fragment-warn", "category": "safety", "name": "경고만 표시", "description": "검수하지 않은 새 조각을 쓸 때 경고를 보여 준다.", "instruction": "검수하지 않은 새 조각을 쓸 때 경고를 보여 준다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "connect-github", "category": "connect", "name": "서비스 연결: GitHub", "description": "GitHub와 연결한다. 외부 MCP는 검수가 필요하다.", "instruction": "GitHub와 연결한다.", "requiresKey": true, "external": true, "vetted": true, "unsupportedTools": []},
+    {"id": "connect-figma", "category": "connect", "name": "서비스 연결: Figma", "description": "Figma와 연결한다. 외부 MCP는 검수가 필요하다.", "instruction": "Figma와 연결한다.", "requiresKey": true, "external": true, "vetted": true, "unsupportedTools": []},
+    {"id": "connect-notion", "category": "connect", "name": "서비스 연결: Notion", "description": "Notion과 연결한다. 외부 MCP는 검수가 필요하다.", "instruction": "Notion과 연결한다.", "requiresKey": true, "external": true, "vetted": true, "unsupportedTools": []},
+    {"id": "connect-slack", "category": "connect", "name": "서비스 연결: Slack", "description": "Slack과 연결한다. 외부 MCP는 검수가 필요하다.", "instruction": "Slack과 연결한다.", "requiresKey": true, "external": true, "vetted": true, "unsupportedTools": []},
+    {"id": "expr-plain", "category": "expression", "name": "쉬운 설명", "description": "AI가 전문 용어를 풀어서 말한다.", "instruction": "AI가 전문 용어를 풀어서 말한다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "expr-writing", "category": "expression", "name": "글과 홍보: 글쓰기", "description": "글쓰기를 돕는다.", "instruction": "글쓰기를 돕는다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "expr-seo", "category": "expression", "name": "글과 홍보: 검색 노출", "description": "검색 노출을 돕는다.", "instruction": "검색 노출을 돕는다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []},
+    {"id": "expr-sns", "category": "expression", "name": "글과 홍보: SNS 운영", "description": "SNS 운영을 돕는다.", "instruction": "SNS 운영을 돕는다.", "requiresKey": false, "external": false, "vetted": true, "unsupportedTools": []}
+  ],
+  "questions": [
+    {"id": "tool", "category": "tool", "text": "어떤 AI 도구를 씁니까?", "type": "single", "required": true, "options": [
+      {"id": "claude", "label": "Claude", "fragments": []},
+      {"id": "codex", "label": "Codex", "fragments": []},
+      {"id": "grok", "label": "Grok", "fragments": []},
+      {"id": "kimi", "label": "Kimi", "fragments": []},
+      {"id": "opencode", "label": "OpenCode", "fragments": []},
+      {"id": "gemini", "label": "Gemini", "fragments": []},
+      {"id": "antigravity", "label": "Antigravity", "fragments": []}
+    ]},
+    {"id": "ui_build", "category": "ui", "text": "AI가 화면을 만듭니까?", "type": "single", "required": true, "options": [
+      {"id": "yes", "label": "예", "fragments": []},
+      {"id": "no", "label": "아니오", "fragments": []}
+    ]},
+    {"id": "ui_focus", "category": "ui", "text": "화면에서 무엇이 중요합니까?", "type": "multi", "required": true, "showIf": {"questionId": "ui_build", "anyOf": ["yes"]}, "options": [
+      {"id": "clean", "label": "깔끔하고 빠르게", "fragments": ["ui-quality"]},
+      {"id": "unique", "label": "남과 다르게", "fragments": ["ui-no-ai-look"]},
+      {"id": "my_design", "label": "내 디자인 그대로", "fragments": ["ui-design-link"]}
+    ]},
+    {"id": "workflow", "category": "workflow", "text": "AI가 얼마나 꼼꼼하면 좋겠습니까?", "type": "single", "required": true, "options": [
+      {"id": "fast", "label": "빨리 만들어 봅니다", "fragments": ["flow-fast"]},
+      {"id": "plan", "label": "계획을 먼저 봅니다", "fragments": ["flow-plan-first"]},
+      {"id": "strict", "label": "엄격하게 검사합니다", "fragments": ["flow-strict"]}
+    ]},
+    {"id": "review", "category": "review", "text": "AI가 만든 것을 어떻게 검사합니까?", "type": "single", "required": true, "options": [
+      {"id": "none", "label": "검사하지 않습니다", "fragments": []},
+      {"id": "self", "label": "AI가 다시 봅니다", "fragments": ["review-self", "review-simplify"]},
+      {"id": "security", "label": "보안까지 봅니다", "fragments": ["review-self", "review-simplify", "review-security"]}
+    ]},
+    {"id": "memory", "category": "memory", "text": "AI가 지난 대화를 기억해야 합니까?", "type": "single", "required": true, "options": [
+      {"id": "none", "label": "필요 없습니다", "fragments": []},
+      {"id": "basic", "label": "중요한 것만", "fragments": ["memory-basic"]},
+      {"id": "long", "label": "오래 기억합니다", "fragments": ["memory-long"]}
+    ]},
+    {"id": "info", "category": "info", "text": "AI가 최신 정보를 찾아봐야 합니까?", "type": "single", "required": true, "options": [
+      {"id": "none", "label": "필요 없습니다", "fragments": []},
+      {"id": "docs", "label": "사용 설명서만", "fragments": ["info-docs"]},
+      {"id": "web", "label": "인터넷 검색까지", "fragments": ["info-docs", "info-web-search"]}
+    ]},
+    {"id": "verify", "category": "verify", "text": "AI가 직접 눌러 보고 확인해야 합니까?", "type": "single", "required": true, "options": [
+      {"id": "yes", "label": "예", "fragments": ["verify-browser"]},
+      {"id": "no", "label": "아니오", "fragments": []}
+    ]},
+    {"id": "autonomy", "category": "autonomy", "text": "AI가 혼자 얼마나 오래 일합니까?", "type": "single", "required": true, "options": [
+      {"id": "ask_often", "label": "자주 물어봅니다", "fragments": ["autonomy-ask-often"]},
+      {"id": "important_only", "label": "중요한 것만 물어봅니다", "fragments": []},
+      {"id": "until_done", "label": "끝날 때까지 혼자 합니다", "fragments": ["autonomy-loop"]}
+    ]},
+    {"id": "forbidden", "category": "safety", "text": "AI가 절대 하면 안 되는 일은 무엇입니까? (여러 개)", "type": "multi", "required": false, "options": [
+      {"id": "delete_files", "label": "파일 지우기", "fragments": ["guard-no-delete"]},
+      {"id": "paid_actions", "label": "돈이 드는 작업", "fragments": ["guard-no-paid"]},
+      {"id": "production", "label": "운영 중인 서비스 바꾸기", "fragments": ["guard-no-production"]}
+    ]},
+    {"id": "server_access", "category": "safety", "text": "AI가 내 서버나 계정을 만집니까?", "type": "single", "required": true, "options": [
+      {"id": "none", "label": "만지지 않습니다", "fragments": []},
+      {"id": "read", "label": "보기만 합니다", "fragments": ["safety-server-read"]},
+      {"id": "deploy", "label": "올리기까지 합니다", "fragments": ["safety-server-deploy"]}
+    ]},
+    {"id": "new_fragments", "category": "safety", "text": "새 조각을 어떻게 다룹니까?", "type": "single", "required": true, "options": [
+      {"id": "vetted_only", "label": "검수된 것만 씁니다", "fragments": ["safety-fragment-vetting"]},
+      {"id": "free", "label": "자유롭게 씁니다", "fragments": ["safety-fragment-warn"]}
+    ]},
+    {"id": "services", "category": "connect", "text": "어떤 서비스를 같이 씁니까? (여러 개)", "type": "multi", "required": false, "options": [
+      {"id": "github", "label": "GitHub", "fragments": ["connect-github"]},
+      {"id": "figma", "label": "Figma", "fragments": ["connect-figma"]},
+      {"id": "notion", "label": "Notion", "fragments": ["connect-notion"]},
+      {"id": "slack", "label": "Slack", "fragments": ["connect-slack"]}
+    ]},
+    {"id": "explain", "category": "expression", "text": "AI가 어떻게 설명하면 좋겠습니까?", "type": "single", "required": true, "options": [
+      {"id": "plain", "label": "쉬운 말로", "fragments": ["expr-plain"]},
+      {"id": "normal", "label": "보통", "fragments": []},
+      {"id": "expert", "label": "전문 용어로", "fragments": []}
+    ]},
+    {"id": "other_work", "category": "expression", "text": "코드 말고 다른 일도 시킵니까? (여러 개)", "type": "multi", "required": false, "options": [
+      {"id": "writing", "label": "글쓰기", "fragments": ["expr-writing"]},
+      {"id": "seo", "label": "검색 노출", "fragments": ["expr-seo"]},
+      {"id": "sns", "label": "SNS 운영", "fragments": ["expr-sns"]}
+    ]}
+  ],
+  "rules": [
+    {"id": "R1", "type": "exclusive", "description": "일하는 순서 조각은 1개만 넣는다.", "group": ["flow-plan-first", "flow-strict", "flow-fast"]},
+    {"id": "R2", "type": "exclusive", "description": "화면 품질과 AI 티 없애기는 1개만 넣는다. 디자인 연결은 같이 넣을 수 있다.", "group": ["ui-quality", "ui-no-ai-look"]},
+    {"id": "R3", "type": "exclusive", "description": "기억 조각은 1개만 넣는다.", "group": ["memory-basic", "memory-long"]},
+    {"id": "R4", "type": "replace", "description": "혼자 반복과 엄격한 검사를 같이 고르면 엄격한 검사를 계획 먼저로 바꾼다.", "when": ["autonomy-loop"], "from": "flow-strict", "to": "flow-plan-first"},
+    {"id": "R5", "type": "imply", "description": "혼자 반복을 고르면 차단 규칙을 항상 넣는다.", "hasFragment": ["autonomy-loop"], "add": "guard-basic"},
+    {"id": "R6", "type": "imply", "description": "키가 필요한 조각이 1개라도 있으면 키 보관을 넣는다.", "anyRequiresKey": true, "add": "safety-key-vault"}
+  ]
+}

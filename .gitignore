@@ -1,9 +1,15 @@
+secret/
+data/
+.env
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
 *.exe
 *.test
 *.out
 /moadm-vault
 /server
-.env
 vault.json
 access.log
 coverage.*
