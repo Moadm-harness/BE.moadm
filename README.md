@@ -268,7 +268,7 @@ Kit API의 구독 확인 (구독 기능이 켜진 서버):
 | 502 | `PAYMENT_PROVIDER_ERROR` | Paddle API 호출이 실패했습니다 |
 | 503 | `SUBSCRIPTION_DISABLED` | 구독 기능이 꺼져 있습니다. 설정 상태이므로 `Retry-After`를 보내지 않습니다 |
 
-구독 기능이 꺼진 서버 (price ID 2개 없음):
+구독 기능이 꺼진 서버 (월·연 price ID가 모두 없음):
 
 - 위 API 중 webhook을 뺀 6개는 503 `SUBSCRIPTION_DISABLED`입니다. JWT가 필요한 API는 토큰 검사(401)를 먼저 합니다.
 - webhook은 결제 설정을 따릅니다. 결제가 꺼져 있으면 503 `PAYMENT_DISABLED`입니다. 결제가 켜져 있으면 구독 이벤트는 200 `{}`로 무시합니다.

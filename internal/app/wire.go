@@ -197,7 +197,7 @@ func (o Options) withDefaults() Options {
 	return o
 }
 
-// Why: without both price IDs nothing subscription-related is built, so the subscription routes answer 503 and the kit APIs skip the check.
+// Why: without any price ID nothing subscription-related is built, so the subscription routes answer 503 and the kit APIs skip the check.
 func newSubscription(cfg Config, db *sql.DB, opts Options, paymentOn bool) (*rest.SubscriptionHandler, rest.IgnoredEventHook, func(http.Handler) http.Handler) {
 	if !cfg.SubscriptionEnabled() {
 		return nil, nil, func(next http.Handler) http.Handler { return next }

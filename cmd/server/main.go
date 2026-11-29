@@ -80,7 +80,7 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	if !cfg.SubscriptionEnabled() {
-		logger.Info("subscription disabled; subscription APIs answer 503 and kit APIs skip the subscription check until MOADM_PADDLE_PRICE_ID_MONTHLY and MOADM_PADDLE_PRICE_ID_YEARLY are set")
+		logger.Info("subscription disabled; subscription APIs answer 503 and kit APIs skip the subscription check until MOADM_PADDLE_PRICE_ID_MONTHLY or MOADM_PADDLE_PRICE_ID_YEARLY is set")
 	}
 
 	srv := &http.Server{
