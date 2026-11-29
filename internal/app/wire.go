@@ -107,7 +107,7 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 		kits:         rest.NewKitHandler(usecase.NewKitUsecase(kits, opts.Survey, opts.Clock, opts.Rand), log),
 		connection:   rest.NewConnectionHandler(connUsecase, cfg.PublicBaseURL, log),
 		remote:       rest.NewRemoteHandler(connUsecase, log),
-		presets:      rest.NewPresetHandler(presetUsecase, usecase.NewPresetDownloadUsecase(presets, accounts, files), log),
+		presets:      rest.NewPresetHandler(presetUsecase, usecase.NewPresetDownloadUsecase(presets, purchases, accounts, files), log),
 		reviews:      rest.NewPresetReviewHandler(usecase.NewPresetReviewUsecase(presets, files, opts.Clock), log),
 		purchases:    rest.NewPurchaseHandler(usecase.NewPurchaseUsecase(presets, purchases, payment, opts.Clock, opts.Rand), log),
 		webhooks:     rest.NewWebhookHandler(usecase.NewPaymentWebhookUsecase(purchases, payment, opts.Clock), log),

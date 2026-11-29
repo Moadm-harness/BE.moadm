@@ -19,17 +19,18 @@ type File struct {
 
 // PresetDownloadUsecase decides who may download the approved file of a preset.
 type PresetDownloadUsecase struct {
-	presets  PresetRepository
-	accounts AccountRepository
-	files    FileStore
+	presets   PresetRepository
+	purchases PurchaseRepository
+	accounts  AccountRepository
+	files     FileStore
 }
 
 // NewPresetDownloadUsecase returns a PresetDownloadUsecase.
-func NewPresetDownloadUsecase(presets PresetRepository, accounts AccountRepository, files FileStore) *PresetDownloadUsecase {
-	return &PresetDownloadUsecase{presets: presets, accounts: accounts, files: files}
+func NewPresetDownloadUsecase(presets PresetRepository, purchases PurchaseRepository, accounts AccountRepository, files FileStore) *PresetDownloadUsecase {
+	return &PresetDownloadUsecase{presets: presets, purchases: purchases, accounts: accounts, files: files}
 }
 
-// Download opens the approved file for the seller or an operator.
+// Download opens the approved file for a buyer with a paid purchase, the seller, or an operator, with no count or time limit.
 // Others get ErrForbidden for a public preset and preset.ErrNotFound for a hidden one.
 func (u *PresetDownloadUsecase) Download(ctx context.Context, accountID, presetID string) (File, error) {
 	p, err := u.presets.FindByID(ctx, presetID)
@@ -58,6 +59,13 @@ func (u *PresetDownloadUsecase) Download(ctx context.Context, accountID, presetI
 
 func (u *PresetDownloadUsecase) allowed(ctx context.Context, accountID string, p preset.Preset) (bool, error) {
 	if p.SellerID == accountID {
+		return true, nil
+	}
+	paid, err := u.purchases.HasPaid(ctx, accountID, p.ID)
+	if err != nil {
+		return false, fmt.Errorf("check paid purchase: %w", err)
+	}
+	if paid {
 		return true, nil
 	}
 	admin, err := u.accounts.IsAdmin(ctx, accountID)
