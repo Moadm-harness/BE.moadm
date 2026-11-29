@@ -45,7 +45,7 @@ func (u *AuthUsecase) Signup(ctx context.Context, email account.Email, password 
 	}
 	a := account.Account{ID: id, Email: email.String(), PasswordHash: hashed, CreatedAt: u.clock.Now()}
 	if err := u.accounts.Create(ctx, a); err != nil {
-		return account.Account{}, fmt.Errorf("create account: %w", err)
+		return account.Account{}, fmt.Errorf("계정 저장 실패: %w", err)
 	}
 	return a, nil
 }
@@ -63,7 +63,7 @@ func (u *AuthUsecase) Login(ctx context.Context, rawEmail, rawPassword string) (
 		return AccessToken{}, u.reject(ctx)
 	}
 	if err != nil {
-		return AccessToken{}, fmt.Errorf("find account: %w", err)
+		return AccessToken{}, fmt.Errorf("계정 조회 실패: %w", err)
 	}
 	ok, err := u.hasher.Compare(ctx, a.PasswordHash, password.String())
 	if err != nil {
@@ -87,7 +87,7 @@ func (u *AuthUsecase) Authenticate(ctx context.Context, raw string) (string, err
 	}
 	exists, err := u.accounts.Exists(ctx, id)
 	if err != nil {
-		return "", fmt.Errorf("check token account: %w", err)
+		return "", fmt.Errorf("토큰 계정 확인 실패: %w", err)
 	}
 	if !exists {
 		return "", ErrUnauthorized

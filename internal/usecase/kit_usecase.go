@@ -46,7 +46,7 @@ func (u *KitUsecase) Create(ctx context.Context, accountID string, name kit.Name
 		UpdatedAt:   now,
 	}
 	if err := u.kits.Insert(ctx, k, kit.MaxPerAccount); err != nil {
-		return kit.Kit{}, fmt.Errorf("save kit: %w", err)
+		return kit.Kit{}, fmt.Errorf("kit 저장 실패: %w", err)
 	}
 	return k, nil
 }
@@ -55,7 +55,7 @@ func (u *KitUsecase) Create(ctx context.Context, accountID string, name kit.Name
 func (u *KitUsecase) List(ctx context.Context, accountID string) ([]kit.Summary, error) {
 	items, err := u.kits.ListByAccount(ctx, accountID)
 	if err != nil {
-		return nil, fmt.Errorf("list kits: %w", err)
+		return nil, fmt.Errorf("kit 목록 조회 실패: %w", err)
 	}
 	return items, nil
 }
@@ -64,7 +64,7 @@ func (u *KitUsecase) List(ctx context.Context, accountID string) ([]kit.Summary,
 func (u *KitUsecase) Get(ctx context.Context, accountID, kitID string) (kit.Kit, error) {
 	k, err := u.kits.FindByIDAndAccount(ctx, kitID, accountID)
 	if err != nil {
-		return kit.Kit{}, fmt.Errorf("get kit: %w", err)
+		return kit.Kit{}, fmt.Errorf("kit 조회 실패: %w", err)
 	}
 	return k, nil
 }
@@ -85,7 +85,7 @@ func (u *KitUsecase) Update(ctx context.Context, accountID, kitID string, name *
 	}
 	k, err := u.kits.Update(ctx, kitID, accountID, ch)
 	if err != nil {
-		return kit.Kit{}, fmt.Errorf("update kit: %w", err)
+		return kit.Kit{}, fmt.Errorf("kit 수정 실패: %w", err)
 	}
 	return k, nil
 }
@@ -93,7 +93,7 @@ func (u *KitUsecase) Update(ctx context.Context, accountID, kitID string, name *
 // Delete removes a kit the account owns.
 func (u *KitUsecase) Delete(ctx context.Context, accountID, kitID string) error {
 	if err := u.kits.Delete(ctx, kitID, accountID); err != nil {
-		return fmt.Errorf("delete kit: %w", err)
+		return fmt.Errorf("kit 삭제 실패: %w", err)
 	}
 	return nil
 }

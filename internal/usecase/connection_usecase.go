@@ -54,7 +54,7 @@ func NewConnectionUsecase(kits KitRepository, keys AccountKeyRepository, s *surv
 // Connect returns the account key for a kit the account owns, creating the key on first use.
 func (u *ConnectionUsecase) Connect(ctx context.Context, accountID, kitID string) (IssuedKey, error) {
 	if _, err := u.kits.FindByIDAndAccount(ctx, kitID, accountID); err != nil {
-		return IssuedKey{}, fmt.Errorf("find kit for connection: %w", err)
+		return IssuedKey{}, fmt.Errorf("연결용 kit 조회 실패: %w", err)
 	}
 	candidate, _, err := u.newKey(accountID)
 	if err != nil {
@@ -62,7 +62,7 @@ func (u *ConnectionUsecase) Connect(ctx context.Context, accountID, kitID string
 	}
 	stored, err := u.keys.GetOrCreate(ctx, candidate)
 	if err != nil {
-		return IssuedKey{}, fmt.Errorf("get or create account key: %w", err)
+		return IssuedKey{}, fmt.Errorf("계정의 키 조회·생성 실패: %w", err)
 	}
 	raw, err := u.open(accountID, stored)
 	if err != nil {
@@ -78,7 +78,7 @@ func (u *ConnectionUsecase) Rotate(ctx context.Context, accountID string) (Issue
 		return IssuedKey{}, fmt.Errorf("계정의 키 생성 실패: %w", err)
 	}
 	if err := u.keys.Replace(ctx, k); err != nil {
-		return IssuedKey{}, fmt.Errorf("rotate account key: %w", err)
+		return IssuedKey{}, fmt.Errorf("계정의 키 교체 실패: %w", err)
 	}
 	return IssuedKey{Raw: raw, Prefix: k.Prefix, CreatedAt: k.CreatedAt}, nil
 }
@@ -86,7 +86,7 @@ func (u *ConnectionUsecase) Rotate(ctx context.Context, accountID string) (Issue
 // Revoke deletes the account key if there is one.
 func (u *ConnectionUsecase) Revoke(ctx context.Context, accountID string) error {
 	if err := u.keys.Delete(ctx, accountID); err != nil {
-		return fmt.Errorf("revoke account key: %w", err)
+		return fmt.Errorf("계정의 키 폐기 실패: %w", err)
 	}
 	return nil
 }
@@ -98,7 +98,7 @@ func (u *ConnectionUsecase) Status(ctx context.Context, accountID string) (KeySt
 		return KeyStatus{}, nil
 	}
 	if err != nil {
-		return KeyStatus{}, fmt.Errorf("read account key status: %w", err)
+		return KeyStatus{}, fmt.Errorf("계정의 키 상태 조회 실패: %w", err)
 	}
 	return KeyStatus{Exists: true, Prefix: k.Prefix, CreatedAt: k.CreatedAt}, nil
 }
@@ -113,7 +113,7 @@ func (u *ConnectionUsecase) AuthenticateKey(ctx context.Context, raw string) (st
 		return "", ErrInvalidAccountKey
 	}
 	if err != nil {
-		return "", fmt.Errorf("authenticate account key: %w", err)
+		return "", fmt.Errorf("계정의 키 인증 실패: %w", err)
 	}
 	return id, nil
 }
@@ -122,7 +122,7 @@ func (u *ConnectionUsecase) AuthenticateKey(ctx context.Context, raw string) (st
 func (u *ConnectionUsecase) Remote(ctx context.Context, accountID, kitID string) (Manifest, error) {
 	k, err := u.kits.FindByIDAndAccount(ctx, kitID, accountID)
 	if err != nil {
-		return Manifest{}, fmt.Errorf("find kit for remote: %w", err)
+		return Manifest{}, fmt.Errorf("원격 조회용 kit 조회 실패: %w", err)
 	}
 	ids := make([]string, 0, len(k.Composition.Fragments))
 	for _, f := range k.Composition.Fragments {
@@ -140,7 +140,7 @@ func (u *ConnectionUsecase) newKey(accountID string) (account.Key, string, error
 	}
 	ciphertext, err := u.cipher.Encrypt(u.rand, []byte(raw), []byte(accountID))
 	if err != nil {
-		return account.Key{}, "", fmt.Errorf("encrypt account key: %w", err)
+		return account.Key{}, "", fmt.Errorf("계정의 키 암호화 실패: %w", err)
 	}
 	k := account.Key{
 		AccountID:  accountID,
@@ -159,7 +159,7 @@ func (u *ConnectionUsecase) open(accountID string, k account.Key) (string, error
 	}
 	raw := string(plain)
 	if subtle.ConstantTimeCompare([]byte(token.HashAccountKey(raw)), []byte(k.Hash)) != 1 {
-		return "", fmt.Errorf("%w: key does not match its hash", ErrKeyDecrypt)
+		return "", fmt.Errorf("%w: 키가 저장된 해시와 다릅니다", ErrKeyDecrypt)
 	}
 	return raw, nil
 }
