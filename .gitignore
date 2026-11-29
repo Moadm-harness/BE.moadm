@@ -1,5 +1,6 @@
 secret/
 data/
+!internal/saasinfo/seed/data/
 .env
 *.db
 *.db-wal
