@@ -14,6 +14,9 @@ type Composition struct {
 	Fragments     []ComposedFragment
 	AppliedRules  []AppliedRule
 	Warnings      []string
+	// Plugins and InstallCommands are filled only for Claude Code. Other tools cannot install its plugins.
+	Plugins         []ComposedPlugin
+	InstallCommands []string
 }
 
 // FragmentView is a catalog fragment as delivered to one AI tool.
@@ -95,7 +98,24 @@ func (s *Survey) Compose(answers Answers) (Composition, error) {
 		}
 	}
 
-	c := Composition{Tool: tool, SurveyVersion: s.Version, Fragments: []ComposedFragment{}, AppliedRules: []AppliedRule{}, Warnings: warnings}
+	c := Composition{
+		Tool: tool, SurveyVersion: s.Version, Fragments: []ComposedFragment{}, AppliedRules: []AppliedRule{}, Warnings: warnings,
+		Plugins: []ComposedPlugin{}, InstallCommands: []string{},
+	}
+	plugins, pluginWarnings := s.pickPlugins(answers)
+	// Why: other tools cannot install Claude Code plugins. They get empty lists and no notice,
+	// because warnings reach the AI tool through the remote manifest.
+	if tool == ToolClaude {
+		c.Warnings = append(c.Warnings, pluginWarnings...)
+		c.Plugins = plugins
+		ids := make([]string, 0, len(plugins))
+		for _, p := range plugins {
+			ids = append(ids, p.ID)
+		}
+		if len(plugins) > 0 {
+			c.InstallCommands = s.installCommands(s.catalogPlugins(ids))
+		}
+	}
 	for _, f := range s.Fragments {
 		if reasons, ok := set[f.ID]; ok {
 			c.Fragments = append(c.Fragments, ComposedFragment{FragmentView: viewOf(f, tool), Reasons: reasons})

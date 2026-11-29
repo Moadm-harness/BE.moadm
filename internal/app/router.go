@@ -29,6 +29,8 @@ func newRouter(rt routes, log *slog.Logger) http.Handler {
 	mux.HandleFunc("GET /healthz", healthz)
 	mux.HandleFunc("POST /v1/auth/signup", rt.auth.Signup)
 	mux.Handle("POST /v1/auth/login", middleware.NoStore(http.HandlerFunc(rt.auth.Login)))
+	mux.HandleFunc("POST /v1/auth/verify-email", rt.auth.VerifyEmail)
+	mux.HandleFunc("POST /v1/auth/verify-email/resend", rt.auth.ResendVerification)
 	mux.Handle("GET /v1/survey", jwt(rt.survey.Get))
 	mux.Handle("POST /v1/kits/preview", jwt(rt.survey.Preview))
 	mux.Handle("POST /v1/kits", jwt(rt.kits.Create))

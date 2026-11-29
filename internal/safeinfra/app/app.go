@@ -10,12 +10,12 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Moadm-harness/BE.moadm/internal/platform/mail"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/auth"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/cloud"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/config"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/credential"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/httpx"
-	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/mail"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/mcpserver"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/oauth"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/store"

@@ -12,12 +12,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Moadm-harness/BE.moadm/internal/platform/mail"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/app"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/cloud"
 	awsprovider "github.com/Moadm-harness/BE.moadm/internal/safeinfra/cloud/aws"
 	gcpprovider "github.com/Moadm-harness/BE.moadm/internal/safeinfra/cloud/gcp"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/config"
-	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/mail"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/store"
 )
 

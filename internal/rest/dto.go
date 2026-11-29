@@ -17,8 +17,21 @@ type credentialsRequest struct {
 }
 
 type signupResponse struct {
-	AccountID string `json:"accountId"`
-	Email     string `json:"email"`
+	AccountID             string `json:"accountId"`
+	Email                 string `json:"email"`
+	VerificationEmailSent bool   `json:"verificationEmailSent"`
+}
+
+type verifyEmailRequest struct {
+	Token *string `json:"token"`
+}
+
+type verifyEmailResponse struct {
+	Verified bool `json:"verified"`
+}
+
+type resendVerificationRequest struct {
+	Email *string `json:"email"`
 }
 
 type loginResponse struct {
@@ -68,6 +81,18 @@ type compositionResponse struct {
 	Fragments     []fragmentResponse `json:"fragments"`
 	AppliedRules  []ruleResponse     `json:"appliedRules"`
 	Warnings      []string           `json:"warnings"`
+	// Plugins are Claude Code plugins that match the answers. They are empty for other tools.
+	Plugins         []pluginResponse `json:"plugins"`
+	InstallCommands []string         `json:"installCommands"`
+}
+
+type pluginResponse struct {
+	ID          string   `json:"id"`
+	Marketplace string   `json:"marketplace"`
+	Title       string   `json:"title"`
+	Description string   `json:"description"`
+	Matched     []string `json:"matched"`
+	RequiredBy  string   `json:"requiredBy,omitempty"`
 }
 
 type fragmentResponse struct {
@@ -142,6 +167,16 @@ type remoteResponse struct {
 	UpdatedAt     string                   `json:"updatedAt"`
 	Fragments     []remoteFragmentResponse `json:"fragments"`
 	Warnings      []string                 `json:"warnings"`
+	// Plugins and InstallCommands are read through the current plugin catalog.
+	Plugins         []remotePluginResponse `json:"plugins"`
+	InstallCommands []string               `json:"installCommands"`
+}
+
+type remotePluginResponse struct {
+	ID          string `json:"id"`
+	Marketplace string `json:"marketplace"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
 }
 
 type remoteFragmentResponse struct {
@@ -191,11 +226,16 @@ func toSurveyResponse(s *survey.Survey) surveyResponse {
 
 func toCompositionResponse(c survey.Composition) compositionResponse {
 	out := compositionResponse{
-		Tool:          c.Tool,
-		SurveyVersion: c.SurveyVersion,
-		Fragments:     make([]fragmentResponse, 0, len(c.Fragments)),
-		AppliedRules:  make([]ruleResponse, 0, len(c.AppliedRules)),
-		Warnings:      append([]string{}, c.Warnings...),
+		Tool:            c.Tool,
+		SurveyVersion:   c.SurveyVersion,
+		Fragments:       make([]fragmentResponse, 0, len(c.Fragments)),
+		AppliedRules:    make([]ruleResponse, 0, len(c.AppliedRules)),
+		Warnings:        append([]string{}, c.Warnings...),
+		Plugins:         make([]pluginResponse, 0, len(c.Plugins)),
+		InstallCommands: append([]string{}, c.InstallCommands...),
+	}
+	for _, p := range c.Plugins {
+		out.Plugins = append(out.Plugins, pluginResponse{ID: p.ID, Marketplace: p.Marketplace, Title: p.Title, Description: p.Description, Matched: append([]string{}, p.Matched...), RequiredBy: p.RequiredBy})
 	}
 	for _, f := range c.Fragments {
 		fr := fragmentResponse{ID: f.ID, Category: f.Category, Name: f.Name, Description: f.Description, Mode: f.Mode, Reasons: make([]reasonResponse, 0, len(f.Reasons))}
@@ -239,14 +279,19 @@ func toKitListResponse(items []kit.Summary) kitListResponse {
 
 func toRemoteResponse(m usecase.Manifest) remoteResponse {
 	out := remoteResponse{
-		KitID:         m.Kit.ID,
-		Name:          m.Kit.Name,
-		Tool:          m.Kit.Composition.Tool,
-		Version:       m.Kit.Version,
-		SurveyVersion: m.Kit.Composition.SurveyVersion,
-		UpdatedAt:     clock.Format(m.Kit.UpdatedAt),
-		Fragments:     make([]remoteFragmentResponse, 0, len(m.Fragments)),
-		Warnings:      append([]string{}, m.Warnings...),
+		KitID:           m.Kit.ID,
+		Name:            m.Kit.Name,
+		Tool:            m.Kit.Composition.Tool,
+		Version:         m.Kit.Version,
+		SurveyVersion:   m.Kit.Composition.SurveyVersion,
+		UpdatedAt:       clock.Format(m.Kit.UpdatedAt),
+		Fragments:       make([]remoteFragmentResponse, 0, len(m.Fragments)),
+		Warnings:        append([]string{}, m.Warnings...),
+		Plugins:         make([]remotePluginResponse, 0, len(m.Plugins)),
+		InstallCommands: append([]string{}, m.InstallCommands...),
+	}
+	for _, p := range m.Plugins {
+		out.Plugins = append(out.Plugins, remotePluginResponse{ID: p.ID, Marketplace: p.Marketplace, Title: p.Title, Description: p.Description})
 	}
 	for _, f := range m.Fragments {
 		out.Fragments = append(out.Fragments, remoteFragmentResponse{
