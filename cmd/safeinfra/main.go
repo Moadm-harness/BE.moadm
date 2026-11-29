@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/app"
+	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/cloud"
+	awsprovider "github.com/Moadm-harness/BE.moadm/internal/safeinfra/cloud/aws"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/config"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/mail"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/store"
@@ -44,8 +46,9 @@ func run() error {
 	}
 
 	handler, err := app.New(cfg, db, app.Deps{
-		Clock:  systemClock{},
-		Mailer: newMailer(cfg, log),
+		Clock:     systemClock{},
+		Mailer:    newMailer(cfg, log),
+		Providers: map[string]cloud.Provider{"aws": awsprovider.NewProvider(nil)},
 	})
 	if err != nil {
 		return err
