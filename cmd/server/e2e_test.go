@@ -292,7 +292,7 @@ func (e *e2eEnv) request(t *testing.T, method, path, token, body string, headers
 	if err != nil {
 		t.Fatalf("%s %s: %v", method, path, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatalf("read body: %v", err)
@@ -361,7 +361,7 @@ func (e *e2eEnv) login(t *testing.T, email string) session {
 func signWebhook(body []byte) string {
 	ts := time.Now().Unix()
 	mac := hmac.New(sha256.New, []byte(e2eWebhookSecret))
-	fmt.Fprintf(mac, "%d:", ts)
+	_, _ = fmt.Fprintf(mac, "%d:", ts)
 	mac.Write(body)
 	return fmt.Sprintf("ts=%d;h1=%s", ts, hex.EncodeToString(mac.Sum(nil)))
 }
@@ -464,7 +464,7 @@ func (e *e2eEnv) snapshot(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("snapshot: %v", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	cols, _ := rows.Columns()
 	var sb strings.Builder
 	for rows.Next() {

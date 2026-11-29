@@ -2,9 +2,7 @@ package paddle
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net/url"
 	"time"
 
 	sdk "github.com/PaddleHQ/paddle-go-sdk/v6"
@@ -21,10 +19,6 @@ type Gateway struct {
 func NewGateway(apiKey, baseURL string) (*Gateway, error) {
 	var opts []sdk.Option
 	if baseURL != "" {
-		u, err := url.Parse(baseURL)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return nil, errors.New("paddle: base URL must be an http or https URL with a host")
-		}
 		opts = append(opts, sdk.WithBaseURL(baseURL))
 	}
 	client, err := sdk.New(apiKey, opts...)

@@ -20,7 +20,7 @@ const webhookSecret = "test-webhook-secret"
 
 func signature(secret string, ts int64, body []byte) string {
 	mac := hmac.New(sha256.New, []byte(secret))
-	fmt.Fprintf(mac, "%d:", ts)
+	_, _ = fmt.Fprintf(mac, "%d:", ts)
 	mac.Write(body)
 	return fmt.Sprintf("ts=%d;h1=%s", ts, hex.EncodeToString(mac.Sum(nil)))
 }

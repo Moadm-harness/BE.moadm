@@ -254,7 +254,7 @@ func (e *env) products(t *testing.T, userID string) string {
 func signature(body []byte) string {
 	ts := time.Now().Unix()
 	mac := hmac.New(sha256.New, []byte(webhookSecret))
-	fmt.Fprintf(mac, "%d:", ts)
+	_, _ = fmt.Fprintf(mac, "%d:", ts)
 	mac.Write(body)
 	return fmt.Sprintf("ts=%d;h1=%s", ts, hex.EncodeToString(mac.Sum(nil)))
 }
@@ -329,7 +329,7 @@ func (e *env) snapshot(t *testing.T, table string) string {
 	if err != nil {
 		t.Fatalf("snapshot %s: %v", table, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	cols, err := rows.Columns()
 	if err != nil {
 		t.Fatalf("snapshot %s columns: %v", table, err)

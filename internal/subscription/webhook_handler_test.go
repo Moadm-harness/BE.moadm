@@ -68,7 +68,7 @@ func TestEC06_WebhookInvalidSignature(t *testing.T) {
 	body := eventJSON("evt_1", "subscription.created", t0, subData("sub_1", "user-1", "active", monthlyPrice))
 	sign := func(secret string, ts int64) string {
 		mac := hmac.New(sha256.New, []byte(secret))
-		fmt.Fprintf(mac, "%d:", ts)
+		_, _ = fmt.Fprintf(mac, "%d:", ts)
 		mac.Write(body)
 		return fmt.Sprintf("ts=%d;h1=%s", ts, hex.EncodeToString(mac.Sum(nil)))
 	}
