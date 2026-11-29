@@ -14,6 +14,7 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/config"
 	"github.com/Moadm-harness/BE.moadm/internal/db"
 	"github.com/Moadm-harness/BE.moadm/internal/mailer"
+	"github.com/Moadm-harness/BE.moadm/internal/paddle"
 )
 
 const (
@@ -49,9 +50,20 @@ func run() error {
 		return fmt.Errorf("migrate database: %w", err)
 	}
 
+	gateway, err := paddle.NewGateway(cfg.PaddleAPIKey, cfg.PaddleAPIBaseURL)
+	if err != nil {
+		return err
+	}
+
 	srv := &http.Server{
-		Addr:              ":" + cfg.Port,
-		Handler:           newHandler(deps{Config: cfg, DB: database, Now: time.Now, Mailer: newMailer(cfg)}),
+		Addr: ":" + cfg.Port,
+		Handler: newHandler(deps{
+			Config:  cfg,
+			DB:      database,
+			Now:     time.Now,
+			Mailer:  newMailer(cfg),
+			Gateway: gateway,
+		}),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,

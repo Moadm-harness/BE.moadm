@@ -2,6 +2,7 @@ package subscription
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/Moadm-harness/BE.moadm/internal/paddle"
@@ -18,9 +19,32 @@ const (
 	StatusCanceled Status = "canceled"
 )
 
+var allStatuses = []Status{StatusActive, StatusTrialing, StatusPastDue, StatusPaused, StatusCanceled}
+
+const actionCancel = "cancel"
+
 // Grants reports whether the status gives access to the plan products.
 func (s Status) Grants() bool {
-	return false
+	switch s {
+	case StatusActive, StatusTrialing, StatusPastDue:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s Status) known() bool {
+	return slices.Contains(allStatuses, s)
+}
+
+func grantingStatuses() []any {
+	var out []any
+	for _, s := range allStatuses {
+		if s.Grants() {
+			out = append(out, string(s))
+		}
+	}
+	return out
 }
 
 // Subscription is one row of the subscriptions table.

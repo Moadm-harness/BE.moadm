@@ -9,6 +9,7 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/db"
 	"github.com/Moadm-harness/BE.moadm/internal/httpx"
 	"github.com/Moadm-harness/BE.moadm/internal/mailer"
+	"github.com/Moadm-harness/BE.moadm/internal/paddle"
 	"github.com/Moadm-harness/BE.moadm/internal/subscription"
 )
 
@@ -24,6 +25,10 @@ func newHandler(d deps) http.Handler {
 	cfg := d.Config
 	tokens := auth.NewTokenIssuer([]byte(cfg.JWTSecret), d.Now)
 	authHandler := auth.NewHandler(auth.NewService(d.DB, d.Mailer, tokens, cfg.FrontendURL, d.Now))
+	catalog := subscription.NewCatalog(cfg.PaddlePriceIDMonthly, cfg.PaddlePriceIDYearly)
+	subService := subscription.NewService(d.DB, catalog, d.Gateway, d.Now)
+	subHandler := subscription.NewHandler(subService)
+	webhookHandler := subscription.NewWebhookHandler(subService, paddle.NewWebhookVerifier(cfg.PaddleWebhookSecret))
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz)
@@ -32,6 +37,9 @@ func newHandler(d deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/magic-link/verify", authHandler.VerifyMagicLink)
 	mux.HandleFunc("POST /api/v1/auth/refresh", authHandler.Refresh)
 	mux.HandleFunc("POST /api/v1/auth/logout", authHandler.Logout)
+
+	mux.HandleFunc("GET /api/v1/plans", subHandler.ListPlans)
+	mux.Handle("POST /api/v1/webhooks/paddle", webhookHandler)
 
 	return httpx.CORS(cfg.CORSOrigin)(mux)
 }

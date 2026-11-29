@@ -17,7 +17,7 @@ type Service struct {
 
 // NewService returns a Service.
 func NewService(d *db.DB, catalog *Catalog, gateway PaddleGateway, now func() time.Time) *Service {
-	return nil
+	return &Service{db: d, catalog: catalog, gateway: gateway, now: now}
 }
 
 // Own returns the latest valid subscription of the user, else the latest one, else nil.
