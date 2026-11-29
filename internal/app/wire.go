@@ -41,6 +41,7 @@ type Options struct {
 	Rand            io.Reader
 	Logger          *slog.Logger
 	MigrationsFS    fs.FS
+	PaddleGateway   usecase.PaddleGateway
 }
 
 // NewHandler builds the full HTTP handler with middleware and routes.

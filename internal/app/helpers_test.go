@@ -25,6 +25,7 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/app"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/hash"
+	"github.com/Moadm-harness/BE.moadm/internal/usecase"
 )
 
 const (
@@ -90,6 +91,7 @@ type envOptions struct {
 	limiter  *hash.Limiter
 	hashWait time.Duration
 	logs     io.Writer
+	paddle   usecase.PaddleGateway
 }
 
 type envOption func(*envOptions)
@@ -137,6 +139,9 @@ func newEnv(t *testing.T, options ...envOption) *testEnv {
 	for _, apply := range options {
 		apply(&o)
 	}
+	if o.paddle == nil {
+		o.paddle = &fakeGateway{}
+	}
 	dbPath := filepath.Join(t.TempDir(), "moadm.db")
 	db, err := app.OpenDatabase(context.Background(), dbPath, app.EmbeddedMigrations())
 	if err != nil {
@@ -155,6 +160,11 @@ func newEnv(t *testing.T, options ...envOption) *testEnv {
 		KeyEncryptionSecret: testKeySecret,
 		PublicBaseURL:       testBaseURL,
 		CORSAllowedOrigins:  o.cors,
+
+		PaddleAPIKey:         testPaddleKey,
+		PaddleWebhookSecret:  testPaddleHookKey,
+		PaddlePriceIDMonthly: testMonthlyPrice,
+		PaddlePriceIDYearly:  testYearlyPrice,
 	}
 	e.opts = app.Options{
 		Survey:          loadCatalog(t, catalogV1),
@@ -165,6 +175,7 @@ func newEnv(t *testing.T, options ...envOption) *testEnv {
 		Rand:            rand.Reader,
 		Logger:          slog.New(slog.NewTextHandler(o.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		MigrationsFS:    app.EmbeddedMigrations(),
+		PaddleGateway:   o.paddle,
 	}
 	e.h = app.NewHandler(e.cfg, db, e.opts)
 	if e.h == nil {
