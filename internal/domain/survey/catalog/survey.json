@@ -50,28 +50,28 @@
       {"id": "other", "label": "다른 도구 / 아직 없어요", "fragments": []}
     ]},
     {"id": "goal", "category": "goal", "text": "무엇을 만들고 싶으세요?", "type": "single", "required": true, "options": [
-      {"id": "website", "label": "웹사이트", "fragments": ["memory-basic", "info-docs", "guard-basic", "safety-fragment-vetting"]},
-      {"id": "webapp", "label": "나만의 서비스", "fragments": ["verify-browser", "memory-basic", "info-docs", "guard-basic", "safety-fragment-vetting"]},
-      {"id": "automation", "label": "업무 자동화", "fragments": ["memory-basic", "info-docs", "guard-basic", "safety-fragment-vetting"]},
-      {"id": "game", "label": "게임", "fragments": ["memory-basic", "info-docs", "guard-basic", "safety-fragment-vetting"]}
+      {"id": "website", "label": "웹사이트", "fragments": ["memory-basic", "info-docs", "guard-basic", "safety-fragment-vetting"], "tags": ["frontend", "ui"]},
+      {"id": "webapp", "label": "나만의 서비스", "fragments": ["verify-browser", "memory-basic", "info-docs", "guard-basic", "safety-fragment-vetting"], "tags": ["frontend", "backend", "ui", "browser"]},
+      {"id": "automation", "label": "업무 자동화", "fragments": ["memory-basic", "info-docs", "guard-basic", "safety-fragment-vetting"], "tags": ["automation"]},
+      {"id": "game", "label": "게임", "fragments": ["memory-basic", "info-docs", "guard-basic", "safety-fragment-vetting"], "tags": ["ui", "browser"]}
     ]},
     {"id": "screen", "category": "ui", "text": "어떤 디자인을 원하세요?", "type": "single", "required": true, "showIf": {"questionId": "goal", "anyOf": ["website", "webapp", "game"]}, "options": [
-      {"id": "clean", "label": "깔끔하고 빠르게", "fragments": ["ui-quality"]},
-      {"id": "unique", "label": "남과 다르게", "fragments": ["ui-no-ai-look"]},
-      {"id": "mine", "label": "내 디자인 그대로", "fragments": ["ui-design-link", "ui-quality"]},
-      {"id": "brand", "label": "우리 브랜드에 맞게", "fragments": ["ui-brand", "ui-quality"]}
+      {"id": "clean", "label": "깔끔하고 빠르게", "fragments": ["ui-quality"], "tags": ["ui", "design-quality"]},
+      {"id": "unique", "label": "남과 다르게", "fragments": ["ui-no-ai-look"], "tags": ["ui", "design-quality"]},
+      {"id": "mine", "label": "내 디자인 그대로", "fragments": ["ui-design-link", "ui-quality"], "tags": ["ui", "design-quality", "design"]},
+      {"id": "brand", "label": "우리 브랜드에 맞게", "fragments": ["ui-brand", "ui-quality"], "tags": ["ui", "design-quality", "design"]}
     ]},
     {"id": "level", "category": "experience", "text": "개발 경험이 있으신가요?", "type": "single", "required": true, "options": [
-      {"id": "none", "label": "처음이에요", "fragments": ["flow-plan-first", "expr-plain"]},
-      {"id": "tutorial", "label": "조금 따라 해 봤어요", "fragments": ["flow-plan-first", "expr-plain"]},
-      {"id": "ai-built", "label": "AI로 만들어 봤어요", "fragments": ["flow-plan-first"]},
-      {"id": "dev", "label": "개발 경험이 있어요", "fragments": ["flow-fast"]}
+      {"id": "none", "label": "처음이에요", "fragments": ["flow-plan-first", "expr-plain"], "tags": ["explain", "workflow"]},
+      {"id": "tutorial", "label": "조금 따라 해 봤어요", "fragments": ["flow-plan-first", "expr-plain"], "tags": ["explain", "workflow"]},
+      {"id": "ai-built", "label": "AI로 만들어 봤어요", "fragments": ["flow-plan-first"], "tags": ["workflow"]},
+      {"id": "dev", "label": "개발 경험이 있어요", "fragments": ["flow-fast"], "tags": ["dev"]}
     ]},
     {"id": "pain", "category": "pain", "text": "지금 가장 어려운 건 뭔가요?", "type": "single", "required": true, "options": [
-      {"id": "start", "label": "무엇부터 해야 할지 모르겠어요", "fragments": ["flow-plan-first"]},
-      {"id": "errors", "label": "에러가 계속 나요", "fragments": ["review-self", "review-simplify"]},
-      {"id": "mistakes", "label": "AI가 뭔가 망가뜨릴까 봐 걱정돼요", "fragments": ["guard-basic"]},
-      {"id": "deploy", "label": "다른 사람에게 보여 주기 어려워요", "fragments": ["connect-deploy"]}
+      {"id": "start", "label": "무엇부터 해야 할지 모르겠어요", "fragments": ["flow-plan-first"], "tags": ["workflow"]},
+      {"id": "errors", "label": "에러가 계속 나요", "fragments": ["review-self", "review-simplify"], "tags": ["review", "quality"]},
+      {"id": "mistakes", "label": "AI가 뭔가 망가뜨릴까 봐 걱정돼요", "fragments": ["guard-basic"], "tags": ["safety", "security"]},
+      {"id": "deploy", "label": "다른 사람에게 보여 주기 어려워요", "fragments": ["connect-deploy"], "tags": ["deploy"]}
     ]}
   ],
   "rules": [
@@ -81,5 +81,25 @@
     {"id": "R4", "type": "replace", "description": "혼자 반복과 엄격한 검사를 같이 고르면 엄격한 검사를 계획 먼저로 바꾼다.", "when": ["autonomy-loop"], "from": "flow-strict", "to": "flow-plan-first"},
     {"id": "R5", "type": "imply", "description": "혼자 반복을 고르면 차단 규칙을 항상 넣는다.", "hasFragment": ["autonomy-loop"], "add": "guard-basic"},
     {"id": "R6", "type": "imply", "description": "키가 필요한 조각이 1개라도 있으면 키 보관을 넣는다.", "anyRequiresKey": true, "add": "safety-key-vault"}
+  ],
+  "marketplaces": [
+    {"id": "harness-plugins", "source": "kangmomin/harness-plugins"},
+    {"id": "claude-plugins-official", "source": "anthropics/claude-plugins-official", "builtin": true}
+  ],
+  "plugins": [
+    {"id": "common", "marketplace": "harness-plugins", "title": "공통 워크플로우", "description": "구현 전 인터뷰, 커밋, PR 스킬을 한 번에 넣는다.", "tags": ["dev", "workflow", "scm"], "core": ["dev"], "vetted": true},
+    {"id": "be-harness", "marketplace": "harness-plugins", "title": "백엔드 하네스", "description": "스펙, 계획, 구현, 품질 검사를 거쳐 PR까지 간다.", "tags": ["backend", "dev", "testing", "quality"], "core": ["backend+dev"], "requires": ["common"], "vetted": true},
+    {"id": "fe-harness", "marketplace": "harness-plugins", "title": "프론트엔드 하네스", "description": "컴포넌트 중심으로 스펙부터 접근성 검사, PR까지 간다.", "tags": ["frontend", "dev", "ui", "testing", "quality"], "core": ["frontend+dev"], "requires": ["common"], "vetted": true},
+    {"id": "harness-settings", "marketplace": "harness-plugins", "title": "하네스 설정", "description": "다른 모델 리뷰 켜기와 끄기를 한 곳에서 정한다.", "tags": ["review", "quality", "dev"], "core": ["review+dev"], "vetted": true},
+    {"id": "code-review", "marketplace": "claude-plugins-official", "title": "코드 리뷰", "description": "여러 에이전트가 PR을 검토한다.", "tags": ["review", "quality", "dev", "scm"], "core": ["review+dev"], "vetted": true},
+    {"id": "code-simplifier", "marketplace": "claude-plugins-official", "title": "코드 단순화", "description": "코드를 더 읽기 쉽게 다듬는다.", "tags": ["quality", "review"], "core": ["review"], "vetted": true},
+    {"id": "security-guidance", "marketplace": "claude-plugins-official", "title": "보안 안내", "description": "수정할 때 보안 위험을 경고한다.", "tags": ["security", "safety", "review"], "core": ["security"], "vetted": true},
+    {"id": "frontend-design", "marketplace": "claude-plugins-official", "title": "화면 디자인", "description": "품질 높은 화면을 만든다.", "tags": ["ui", "design-quality", "frontend"], "core": ["design-quality"], "vetted": true},
+    {"id": "figma", "marketplace": "claude-plugins-official", "title": "Figma 연결", "description": "Figma 디자인 파일을 읽는다.", "tags": ["design", "ui"], "core": ["design"], "vetted": true},
+    {"id": "playwright", "marketplace": "claude-plugins-official", "title": "브라우저 테스트", "description": "브라우저를 열어 직접 눌러 보고 확인한다.", "tags": ["browser", "testing"], "core": ["browser"], "vetted": true},
+    {"id": "commit-commands", "marketplace": "claude-plugins-official", "title": "커밋 명령", "description": "커밋, 푸시, PR 만들기를 돕는다.", "tags": ["scm", "dev"], "core": ["dev"], "vetted": true},
+    {"id": "feature-dev", "marketplace": "claude-plugins-official", "title": "기능 개발 흐름", "description": "코드 분석부터 설계, 구현까지 순서를 잡아 준다.", "tags": ["workflow", "dev"], "core": ["workflow"], "vetted": true},
+    {"id": "explanatory-output-style", "marketplace": "claude-plugins-official", "title": "쉬운 설명 모드", "description": "구현 선택의 이유를 함께 설명한다.", "tags": ["explain"], "core": ["explain"], "vetted": true},
+    {"id": "vercel", "marketplace": "claude-plugins-official", "title": "Vercel 배포", "description": "배포 상태를 확인하고 공유 링크를 만든다.", "tags": ["deploy", "frontend"], "core": ["deploy"], "vetted": true}
   ]
 }
