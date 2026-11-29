@@ -78,7 +78,7 @@ golangci-lint run
 |--------|------|------|------|
 | POST | /v1/auth/signup | 가입. 인증 메일을 보냅니다. 응답의 `verificationEmailSent`가 `false`이면 메일 발송이 실패한 것입니다 (가입은 성공합니다) | 없음 |
 | POST | /v1/auth/verify-email | 인증 링크의 토큰으로 이메일 인증. 본문 `{"token"}`. 토큰은 한 번만 쓰고 24시간 뒤 만료됩니다. 잘못된 토큰은 400 `INVALID_VERIFICATION_TOKEN` | 없음 |
-| POST | /v1/auth/verify-email/resend | 인증 메일 다시 보내기. 본문 `{"email"}`. 형식이 맞으면 항상 202입니다 (가입 여부를 숨깁니다). 같은 계정은 60초에 한 번만 보냅니다 | 없음 |
+| POST | /v1/auth/verify-email/resend | 인증 메일 다시 보내기. 본문 `{"email"}`. 형식이 맞으면 항상 202입니다 (가입 여부로 상태 코드가 달라지지 않습니다). 같은 계정은 60초에 한 번만 보냅니다 | 없음 |
 | POST | /v1/auth/login | 로그인 (JWT 발급, 24시간). 이메일 인증 전이고 비밀번호가 맞으면 403 `EMAIL_NOT_VERIFIED` | 없음 |
 | GET | /v1/survey | 설문 정의 | JWT |
 | POST | /v1/kits/preview | 답변으로 조합 결과 보기 (저장하지 않음) | JWT |

@@ -86,7 +86,7 @@ func (u *AuthUsecase) Login(ctx context.Context, rawEmail, rawPassword string) (
 	if !ok {
 		return AccessToken{}, ErrInvalidCredentials
 	}
-	// Why: checked only after the password matched, so this answer never reveals whether an email is registered.
+	// Why: checked only after the password matched, so someone without the password cannot probe the verification status.
 	if !a.Verified() {
 		return AccessToken{}, ErrEmailNotVerified
 	}

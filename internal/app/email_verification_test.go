@@ -66,9 +66,8 @@ func TestEV02_Signup_MailFailureStillCreatesAccount(t *testing.T) {
 	}
 	expectError(t, e.signup(email, testPassword), http.StatusConflict, "EMAIL_ALREADY_EXISTS")
 
-	// The provider recovers, and the user asks for the mail again once the cooldown has passed.
+	// The provider recovers. The unsent token was dropped, so the user can ask again at once.
 	e.mailer.failWith(nil)
-	e.clock.Advance(61 * time.Second)
 	expectStatus(t, e.resendVerification(email), http.StatusAccepted)
 	expectStatus(t, e.verifyEmail(email), http.StatusOK)
 	expectStatus(t, e.login(email, testPassword), http.StatusOK)
@@ -188,4 +187,18 @@ func TestEV09_Migration_ExistingAccountsCountAsVerified(t *testing.T) {
 	if verified != created {
 		t.Errorf("email_verified_at = %q, want %q", verified, created)
 	}
+}
+
+// Why: a resend that fails to send must not cost the user the link from the first mail.
+func TestEV10_Resend_MailFailureKeepsOldLink(t *testing.T) {
+	e := newEnv(t)
+	email := uniqueEmail()
+	expectStatus(t, e.signup(email, testPassword), http.StatusCreated)
+	oldToken := e.mailer.tokenFor(email)
+
+	e.clock.Advance(61 * time.Second)
+	e.mailer.failWith(errors.New("provider down"))
+	expectStatus(t, e.resendVerification(email), http.StatusAccepted)
+
+	expectStatus(t, e.do(http.MethodPost, "/v1/auth/verify-email", "", map[string]string{"token": oldToken}), http.StatusOK)
 }

@@ -242,26 +242,36 @@ func TestQR03_AccountKeyRepository_ReplaceAndDelete(t *testing.T) {
 	}
 }
 
-func TestVerification_ReplaceKeepsOnlyOneToken(t *testing.T) {
+func TestVerification_AddKeepsOlderTokenUntilRemoveOthers(t *testing.T) {
 	db := openDB(t)
 	accounts := repository.NewAccountRepository(db)
 	repo := repository.NewVerificationRepository(db)
 	ctx := context.Background()
 	a := createAccount(t, accounts, accountID(1), "v1@example.com")
 
-	if err := repo.Replace(ctx, a.ID, "hash-1", baseTime, baseTime.Add(time.Hour)); err != nil {
-		t.Fatalf("Replace(1): %v", err)
+	if err := repo.Add(ctx, a.ID, "hash-1", baseTime, baseTime.Add(time.Hour)); err != nil {
+		t.Fatalf("Add(1): %v", err)
 	}
 	later := baseTime.Add(time.Minute)
-	if err := repo.Replace(ctx, a.ID, "hash-2", later, later.Add(time.Hour)); err != nil {
-		t.Fatalf("Replace(2): %v", err)
-	}
-	if err := repo.Consume(ctx, "hash-1", baseTime); !errors.Is(err, account.ErrInvalidVerificationToken) {
-		t.Errorf("Consume(old) = %v, want ErrInvalidVerificationToken", err)
+	if err := repo.Add(ctx, a.ID, "hash-2", later, later.Add(time.Hour)); err != nil {
+		t.Fatalf("Add(2): %v", err)
 	}
 	got, ok, err := repo.LatestCreatedAt(ctx, a.ID)
 	if err != nil || !ok || !got.Equal(later) {
 		t.Errorf("LatestCreatedAt = %v, %v, %v; want %v, true, nil", got, ok, err, later)
+	}
+
+	if err := repo.RemoveOthers(ctx, a.ID, "hash-2"); err != nil {
+		t.Fatalf("RemoveOthers: %v", err)
+	}
+	if err := repo.Consume(ctx, "hash-1", baseTime); !errors.Is(err, account.ErrInvalidVerificationToken) {
+		t.Errorf("Consume(old) = %v, want ErrInvalidVerificationToken", err)
+	}
+	if err := repo.Remove(ctx, "hash-2"); err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+	if _, ok, err := repo.LatestCreatedAt(ctx, a.ID); err != nil || ok {
+		t.Errorf("LatestCreatedAt after Remove = ok %v, err %v; want no token", ok, err)
 	}
 }
 
@@ -271,8 +281,8 @@ func TestVerification_Consume(t *testing.T) {
 	repo := repository.NewVerificationRepository(db)
 	ctx := context.Background()
 	a := createAccount(t, accounts, accountID(2), "v2@example.com")
-	if err := repo.Replace(ctx, a.ID, "hash-ok", baseTime, baseTime.Add(time.Hour)); err != nil {
-		t.Fatalf("Replace: %v", err)
+	if err := repo.Add(ctx, a.ID, "hash-ok", baseTime, baseTime.Add(time.Hour)); err != nil {
+		t.Fatalf("Add: %v", err)
 	}
 
 	t.Run("expired_token_is_rejected_and_account_stays_unverified", func(t *testing.T) {

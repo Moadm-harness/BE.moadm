@@ -17,8 +17,11 @@ type AccountRepository interface {
 
 // VerificationRepository stores email verification tokens. Only token hashes are stored.
 type VerificationRepository interface {
-	// Replace gives the account exactly one live token.
-	Replace(ctx context.Context, accountID, tokenHash string, createdAt, expiresAt time.Time) error
+	// Add stores a token and keeps the older tokens of the account.
+	Add(ctx context.Context, accountID, tokenHash string, createdAt, expiresAt time.Time) error
+	Remove(ctx context.Context, tokenHash string) error
+	// RemoveOthers drops every token of the account except keepHash.
+	RemoveOthers(ctx context.Context, accountID, keepHash string) error
 	LatestCreatedAt(ctx context.Context, accountID string) (time.Time, bool, error)
 	// Consume verifies the token's account. An unknown or expired token gives account.ErrInvalidVerificationToken.
 	Consume(ctx context.Context, tokenHash string, now time.Time) error

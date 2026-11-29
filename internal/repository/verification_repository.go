@@ -21,40 +21,46 @@ func NewVerificationRepository(db *sql.DB) *VerificationRepository {
 	return &VerificationRepository{db: db}
 }
 
-// Replace gives the account exactly one live token.
-// Why: the link in an older mail must stop working once a newer mail is sent.
-func (r *VerificationRepository) Replace(ctx context.Context, accountID, tokenHash string, createdAt, expiresAt time.Time) (err error) {
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin replace verification: %w", err)
-	}
-	defer rollback(tx, &err)
-	if _, err = tx.ExecContext(ctx, `DELETE FROM email_verifications WHERE account_id = ?`, accountID); err != nil {
-		return fmt.Errorf("delete old verification: %w", err)
-	}
-	if _, err = tx.ExecContext(ctx,
+// Add stores a new token and keeps the older tokens of the account.
+// Why: the older link must stay valid until the new mail is really sent. RemoveOthers drops it afterwards.
+func (r *VerificationRepository) Add(ctx context.Context, accountID, tokenHash string, createdAt, expiresAt time.Time) error {
+	if _, err := r.db.ExecContext(ctx,
 		`INSERT INTO email_verifications (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
 		tokenHash, accountID, clock.Format(createdAt), clock.Format(expiresAt)); err != nil {
 		return fmt.Errorf("insert verification: %w", err)
 	}
-	if err = tx.Commit(); err != nil {
-		return fmt.Errorf("commit replace verification: %w", err)
+	return nil
+}
+
+// Remove deletes one token.
+func (r *VerificationRepository) Remove(ctx context.Context, tokenHash string) error {
+	if _, err := r.db.ExecContext(ctx, `DELETE FROM email_verifications WHERE token_hash = ?`, tokenHash); err != nil {
+		return fmt.Errorf("delete verification: %w", err)
 	}
 	return nil
 }
 
-// LatestCreatedAt returns when the account's live token was made. The bool is false when it has none.
-func (r *VerificationRepository) LatestCreatedAt(ctx context.Context, accountID string) (time.Time, bool, error) {
-	var created string
-	err := r.db.QueryRowContext(ctx,
-		`SELECT created_at FROM email_verifications WHERE account_id = ?`, accountID).Scan(&created)
-	if errors.Is(err, sql.ErrNoRows) {
-		return time.Time{}, false, nil
+// RemoveOthers deletes every token of the account except keepHash.
+func (r *VerificationRepository) RemoveOthers(ctx context.Context, accountID, keepHash string) error {
+	if _, err := r.db.ExecContext(ctx,
+		`DELETE FROM email_verifications WHERE account_id = ? AND token_hash <> ?`, accountID, keepHash); err != nil {
+		return fmt.Errorf("delete older verifications: %w", err)
 	}
+	return nil
+}
+
+// LatestCreatedAt returns when the newest token of the account was made. The bool is false when it has none.
+func (r *VerificationRepository) LatestCreatedAt(ctx context.Context, accountID string) (time.Time, bool, error) {
+	var created sql.NullString
+	err := r.db.QueryRowContext(ctx,
+		`SELECT MAX(created_at) FROM email_verifications WHERE account_id = ?`, accountID).Scan(&created)
 	if err != nil {
 		return time.Time{}, false, fmt.Errorf("select verification: %w", err)
 	}
-	t, err := parseTime("email_verifications.created_at", created)
+	if !created.Valid {
+		return time.Time{}, false, nil
+	}
+	t, err := parseTime("email_verifications.created_at", created.String)
 	if err != nil {
 		return time.Time{}, false, err
 	}
