@@ -15,6 +15,8 @@ import (
 
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/filestore"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/gitfetch"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/hash"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/mail"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/token"
@@ -31,7 +33,16 @@ const DefaultBcryptCost = 12
 // DefaultHashWaitTimeout is how long a request waits for a free bcrypt slot before SERVICE_BUSY.
 const DefaultHashWaitTimeout = 5 * time.Second
 
-const maxBodyBytes = 64 << 10
+// DefaultMaxFileBytes is the largest preset zip, uploaded or downloaded from GitHub.
+const DefaultMaxFileBytes = 50 << 20
+
+// DefaultArchiveWaitTimeout is how long a submission waits for a free zip check slot before SERVICE_BUSY.
+const DefaultArchiveWaitTimeout = 10 * time.Second
+
+const (
+	archiveSlots       = 2
+	multipartAllowance = 1 << 20
+)
 
 // Options holds dependencies that tests can replace.
 type Options struct {
@@ -47,6 +58,13 @@ type Options struct {
 	MCP http.Handler
 	// Mailer sends verification mail. nil builds the driver that Config.MailDriver names.
 	Mailer mail.Sender
+
+	FileStore          usecase.FileStore
+	RepoFetcher        usecase.RepoFetcher
+	Payment            usecase.PaymentProvider
+	MaxFileBytes       int64
+	ArchiveLimiter     *hash.Limiter
+	ArchiveWaitTimeout time.Duration
 }
 
 // NewHandler builds the full HTTP handler with middleware and routes.
@@ -62,6 +80,16 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 		panic(fmt.Sprintf("app: %v", err))
 	}
 
+	payment, paymentOn := paymentFor(cfg, opts)
+	files := opts.FileStore
+	if files == nil {
+		store, err := filestore.Open(cfg.StorageDir)
+		if err != nil {
+			panic(fmt.Sprintf("app: open preset file store: %v", err))
+		}
+		files = store
+	}
+
 	mailer := opts.Mailer
 	if mailer == nil {
 		mailer = newMailer(cfg, log)
@@ -69,27 +97,41 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 
 	kits := repository.NewKitRepository(db)
 	accounts := repository.NewAccountRepository(db)
+	presets := repository.NewPresetRepository(db)
+	purchases := repository.NewPurchaseRepository(db)
 	verifyUsecase := usecase.NewEmailVerificationUsecase(accounts, repository.NewVerificationRepository(db), mailer, cfg.FEBaseURL, opts.Clock, opts.Rand, log)
 	authUsecase := usecase.NewAuthUsecase(accounts, hasher, token.NewJWT(cfg.JWTSecret), opts.Clock, opts.Rand, verifyUsecase)
 	connUsecase := usecase.NewConnectionUsecase(kits, repository.NewAccountKeyRepository(db), opts.Survey, keyCipher, opts.Clock, opts.Rand)
+	gate := usecase.ArchiveGate{Limiter: opts.ArchiveLimiter, Wait: opts.ArchiveWaitTimeout}
+	presetUsecase := usecase.NewPresetUsecase(presets, files, opts.RepoFetcher, gate, opts.MaxFileBytes, opts.Clock, opts.Rand)
+	var webhooks *rest.WebhookHandler
+	if paymentOn {
+		webhooks = rest.NewWebhookHandler(usecase.NewPaymentWebhookUsecase(purchases, payment, opts.Clock), log)
+	}
 
-	h := newRouter(routes{
-		auth:       rest.NewAuthHandler(authUsecase, verifyUsecase, log),
-		survey:     rest.NewSurveyHandler(usecase.NewSurveyUsecase(opts.Survey), log),
-		kits:       rest.NewKitHandler(usecase.NewKitUsecase(kits, opts.Survey, opts.Clock, opts.Rand), log),
-		connection: rest.NewConnectionHandler(connUsecase, cfg.PublicBaseURL, log),
-		remote:     rest.NewRemoteHandler(connUsecase, log),
-		vaultMCP:   mcpapi.New(mcpapi.Config{Tools: []mcpapi.ToolSpec{mcpapi.DiagTool()}, Logger: log}),
-		requireJWT: middleware.RequireJWT(authUsecase, log),
-		requireKey: middleware.RequireAccountKey(connUsecase, log),
-		mcp:        opts.MCP,
+	h, limitFor := newRouter(routes{
+		auth:         rest.NewAuthHandler(authUsecase, verifyUsecase, log),
+		survey:       rest.NewSurveyHandler(usecase.NewSurveyUsecase(opts.Survey), log),
+		kits:         rest.NewKitHandler(usecase.NewKitUsecase(kits, opts.Survey, opts.Clock, opts.Rand), log),
+		connection:   rest.NewConnectionHandler(connUsecase, cfg.PublicBaseURL, log),
+		remote:       rest.NewRemoteHandler(connUsecase, log),
+		presets:      rest.NewPresetHandler(presetUsecase, usecase.NewPresetDownloadUsecase(presets, purchases, accounts, files), log),
+		reviews:      rest.NewPresetReviewHandler(usecase.NewPresetReviewUsecase(presets, files, opts.Clock), log),
+		purchases:    rest.NewPurchaseHandler(usecase.NewPurchaseUsecase(presets, purchases, payment, opts.Clock, opts.Rand), log),
+		webhooks:     webhooks,
+		vaultMCP:     mcpapi.New(mcpapi.Config{Tools: []mcpapi.ToolSpec{mcpapi.DiagTool()}, Logger: log}),
+		requireJWT:   middleware.RequireJWT(authUsecase, log),
+		requireKey:   middleware.RequireAccountKey(connUsecase, log),
+		requireAdmin: middleware.RequireAdmin(authUsecase, log),
+		submitLimit:  opts.MaxFileBytes + multipartAllowance,
+		mcp:          opts.MCP,
 	}, log)
 	h = middleware.CORS(cfg.CORSAllowedOrigins)(h)
 	h = middleware.SecurityHeaders(h)
 	h = middleware.Recover(log)(h)
 	h = middleware.AccessLog(log)(h)
 	// Why: BodyLimit is outermost so MaxBytesReader gets the server's own ResponseWriter, not the access log wrapper.
-	return middleware.BodyLimit(maxBodyBytes)(h)
+	return middleware.BodyLimitFunc(limitFor)(h)
 }
 
 func newMailer(cfg Config, log *slog.Logger) mail.Sender {
@@ -130,6 +172,18 @@ func (o Options) withDefaults() Options {
 	}
 	if o.MigrationsFS == nil {
 		o.MigrationsFS = EmbeddedMigrations()
+	}
+	if o.RepoFetcher == nil {
+		o.RepoFetcher = gitfetch.New()
+	}
+	if o.MaxFileBytes <= 0 {
+		o.MaxFileBytes = DefaultMaxFileBytes
+	}
+	if o.ArchiveLimiter == nil {
+		o.ArchiveLimiter = hash.NewLimiter(archiveSlots)
+	}
+	if o.ArchiveWaitTimeout <= 0 {
+		o.ArchiveWaitTimeout = DefaultArchiveWaitTimeout
 	}
 	return o
 }

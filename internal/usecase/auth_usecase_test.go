@@ -22,7 +22,8 @@ func (noAccounts) Create(context.Context, account.Account) error { return nil }
 func (noAccounts) FindByEmail(context.Context, string) (account.Account, error) {
 	return account.Account{}, account.ErrNotFound
 }
-func (noAccounts) Exists(context.Context, string) (bool, error) { return false, nil }
+func (noAccounts) Exists(context.Context, string) (bool, error)  { return false, nil }
+func (noAccounts) IsAdmin(context.Context, string) (bool, error) { return false, nil }
 
 type noVerifier struct{}
 

@@ -13,6 +13,7 @@ import (
 const (
 	defaultPort          = 8080
 	defaultDBPath        = "./data/moadm.db"
+	defaultStorageDir    = "./data/files"
 	minSecretBytes       = 32
 	placeholderPrefix    = "CHANGE_ME_"
 	envPort              = "MOADM_PORT"
@@ -21,6 +22,8 @@ const (
 	envEncryptionKeyName = "MOADM_KEY_ENCRYPTION_SECRET"
 	envPublicBaseURL     = "MOADM_PUBLIC_BASE_URL"
 	envAllowedOrigins    = "MOADM_CORS_ALLOWED_ORIGINS"
+	envStorageDir        = "MOADM_STORAGE_DIR"
+	envPaddleWebhookName = "MOADM_PADDLE_WEBHOOK_SECRET"
 	corsWildcardMarker   = "*"
 )
 
@@ -32,11 +35,13 @@ type Config struct {
 	KeyEncryptionSecret string
 	PublicBaseURL       string
 	CORSAllowedOrigins  []string
+	StorageDir          string
 
 	PaddleAPIKey          string
 	PaddleEnv             string
 	PaddleBaseURL         string
 	PaddleAllowedPriceIDs []string
+	PaddleWebhookSecret   string
 
 	FEBaseURL    string
 	MailDriver   string
@@ -52,7 +57,7 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 		return strings.TrimSpace(v)
 	}
 
-	cfg := Config{Port: defaultPort, DBPath: DBPath(lookup)}
+	cfg := Config{Port: defaultPort, DBPath: DBPath(lookup), StorageDir: defaultStorageDir}
 	if raw := get(envPort); raw != "" {
 		port, err := strconv.Atoi(raw)
 		if err != nil || port < 1 || port > 65535 {
@@ -60,6 +65,9 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 		} else {
 			cfg.Port = port
 		}
+	}
+	if raw := get(envStorageDir); raw != "" {
+		cfg.StorageDir = raw
 	}
 
 	cfg.JWTSecret = get(envJWTKeyName)
@@ -93,10 +101,22 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 	problems = append(problems, loadPaddle(get, &cfg)...)
 	problems = append(problems, loadMail(get, &cfg)...)
 
+	// Why: the secret is optional, but a weak one would let anyone forge a payment webhook, so it stops the start.
+	cfg.PaddleWebhookSecret = get(envPaddleWebhookName)
+	if cfg.PaddleWebhookSecret != "" {
+		problems = append(problems, checkSecret(envPaddleWebhookName, cfg.PaddleWebhookSecret))
+	}
+
 	if err := errors.Join(problems...); err != nil {
 		return Config{}, fmt.Errorf("invalid configuration: %w", err)
 	}
 	return cfg, nil
+}
+
+// MarketplacePaymentEnabled reports whether paid purchases and the Paddle webhook are served.
+// Without both the Paddle API key and the webhook secret they answer 503 PAYMENT_DISABLED.
+func (c Config) MarketplacePaymentEnabled() bool {
+	return c.PaddleAPIKey != "" && c.PaddleWebhookSecret != ""
 }
 
 // DBPath returns MOADM_DB_PATH from lookup, or the default path when it is empty.

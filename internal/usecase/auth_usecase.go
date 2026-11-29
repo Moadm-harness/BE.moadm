@@ -51,7 +51,7 @@ type SignupResult struct {
 func (u *AuthUsecase) Signup(ctx context.Context, email account.Email, password account.Password) (SignupResult, error) {
 	hashed, err := u.hasher.Hash(ctx, password.String())
 	if err != nil {
-		return SignupResult{}, hashingError(err)
+		return SignupResult{}, waitError(err)
 	}
 	id, err := token.NewUUID(u.rand)
 	if err != nil {
@@ -81,7 +81,7 @@ func (u *AuthUsecase) Login(ctx context.Context, rawEmail, rawPassword string) (
 	}
 	ok, err := u.hasher.Compare(ctx, a.PasswordHash, password.String())
 	if err != nil {
-		return AccessToken{}, hashingError(err)
+		return AccessToken{}, waitError(err)
 	}
 	if !ok {
 		return AccessToken{}, ErrInvalidCredentials
@@ -113,9 +113,18 @@ func (u *AuthUsecase) Authenticate(ctx context.Context, raw string) (string, err
 	return id, nil
 }
 
+// IsAdmin reports whether the account is an operator. It reads accounts.is_admin on every call.
+func (u *AuthUsecase) IsAdmin(ctx context.Context, accountID string) (bool, error) {
+	admin, err := u.accounts.IsAdmin(ctx, accountID)
+	if err != nil {
+		return false, fmt.Errorf("운영자 확인 실패: %w", err)
+	}
+	return admin, nil
+}
+
 func (u *AuthUsecase) reject(ctx context.Context) error {
 	if err := u.hasher.CompareDummy(ctx); err != nil {
-		return hashingError(err)
+		return waitError(err)
 	}
 	return ErrInvalidCredentials
 }

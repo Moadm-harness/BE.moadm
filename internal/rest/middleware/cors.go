@@ -8,7 +8,7 @@ import (
 const (
 	remotePathPrefix = "/v1/remote/"
 	mcpPath          = "/vault/mcp"
-	allowedMethods   = "GET, POST, PUT, DELETE"
+	allowedMethods   = "GET, POST, PUT, PATCH, DELETE"
 	allowedHeaders   = "Authorization, Content-Type"
 	preflightMaxAge  = "600"
 )
