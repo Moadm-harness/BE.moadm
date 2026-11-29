@@ -3,16 +3,14 @@ package app_test
 import (
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/Moadm-harness/BE.moadm/internal/app"
-	"github.com/Moadm-harness/BE.moadm/internal/paddle/paddletest"
 )
 
-// disabledEnv rebuilds the handler of e without a webhook secret, which turns the subscription feature off.
+// disabledEnv rebuilds the handler of e without the price IDs, which turns the subscription feature off and keeps payments on.
 func disabledEnv(e *testEnv) *testEnv {
 	e.t.Helper()
-	return e.variant("", func(c *app.Config) { c.PaddleWebhookSecret = "" })
+	return e.variant("", func(c *app.Config) { c.PaddlePriceIDMonthly, c.PaddlePriceIDYearly = "", "" })
 }
 
 func TestSubEC26_Disabled_SubscriptionRoutesAre503(t *testing.T) {
@@ -37,7 +35,6 @@ func TestSubEC26_Disabled_SubscriptionRoutesAre503(t *testing.T) {
 		{"schedule_cancellation", http.MethodPost, cancellationPath, true, nil, nil},
 		{"remove_cancellation", http.MethodDelete, cancellationPath, true, nil, nil},
 		{"get_entitlements", http.MethodGet, "/v1/entitlements", true, nil, nil},
-		{"signed_webhook", http.MethodPost, webhookPath, false, body, []string{webhookSigHeader, paddletest.Sign(testPaddleWebhookSecret, time.Now(), body)}},
 	}
 	for _, c := range calls {
 		t.Run(c.name, func(t *testing.T) {
@@ -55,6 +52,13 @@ func TestSubEC26_Disabled_SubscriptionRoutesAre503(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("signed_subscription_webhook_is_ignored", func(t *testing.T) {
+		r := off.sendWebhook(body)
+		if r.Code != http.StatusOK || string(r.Body) != "{}" {
+			t.Errorf("webhook = %s, want 200 with body {}", r)
+		}
+	})
 
 	if got := off.tableSnapshot("subscriptions"); got != before {
 		t.Errorf("subscriptions changed:\nbefore %s\nafter  %s", before, got)
@@ -96,4 +100,21 @@ func TestSubEC26_Disabled_NewHandlerNeedsNoPaddleSettings(t *testing.T) {
 		t.Fatalf("NewHandler panicked without Paddle settings: %s", msg)
 	}
 	expectError(t, off.do(http.MethodGet, "/v1/plans", "", nil), http.StatusServiceUnavailable, "SUBSCRIPTION_DISABLED")
+}
+
+func TestSubEC26_Disabled_PaymentOffWebhookIsPaymentDisabled(t *testing.T) {
+	e := newEnv(t, withSubscription())
+	acc := e.newAccountWithoutSubscription()
+	off := e.variant("", func(c *app.Config) {
+		c.PaddleWebhookSecret = ""
+		c.PaddlePriceIDMonthly, c.PaddlePriceIDYearly = "", ""
+	})
+	body := paddleEvent("evt_off", "subscription.created", paddleStart, subscriptionData("sub_off", acc.ID, "active", testMonthlyPrice))
+	expectPaymentDisabled(t, off.sendWebhook(body))
+	if n := off.count(`SELECT COUNT(*) FROM subscription_webhook_events`); n != 0 {
+		t.Errorf("subscription_webhook_events rows = %d, want 0", n)
+	}
+	if n := off.count(`SELECT COUNT(*) FROM subscriptions`); n != 0 {
+		t.Errorf("subscriptions rows = %d, want 0", n)
+	}
 }

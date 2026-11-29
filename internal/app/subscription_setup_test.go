@@ -26,7 +26,7 @@ const (
 func subscriptionEnv() map[string]string {
 	env := validEnv()
 	env[envPaddleKey] = "cfg-paddle-key-valid-11"
-	env[envPaddleHookKey] = "cfg-paddle-hook-valid-22"
+	env[envPaddleHookKey] = "cfg-paddle-hook-valid-22-0123456789abcdef"
 	env[envMonthlyPrice] = "pri_cfg_month_33"
 	env[envYearlyPrice] = "pri_cfg_year_44"
 	env[envAllowedPrices] = "pri_cfg_month_33,pri_cfg_year_44"
@@ -75,8 +75,8 @@ func TestSubAC15_Migration_UpgradeFromV1(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatalf("iterate schema_migrations: %v", err)
 	}
-	if !slices.Equal(versions, []int{1, 2, 3, 4}) {
-		t.Errorf("schema_migrations = %v, want [1 2 3 4]", versions)
+	if !slices.Equal(versions, []int{1, 2, 3, 4, 5}) {
+		t.Errorf("schema_migrations = %v, want [1 2 3 4 5]", versions)
 	}
 	for _, table := range []string{"subscriptions", "subscription_webhook_events"} {
 		if n := countRows(t, db2, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table); n != 1 {
@@ -136,9 +136,9 @@ func TestSubEC24_LoadConfig_RejectsInvalidPaddleSettings(t *testing.T) {
 			t.Fatalf("LoadConfig(valid Paddle env) error = %v, want nil", err)
 		}
 		if !cfg.SubscriptionEnabled() {
-			t.Errorf("SubscriptionEnabled = false with %s set, want true", envPaddleHookKey)
+			t.Errorf("SubscriptionEnabled = false with %s and %s set, want true", envMonthlyPrice, envYearlyPrice)
 		}
-		if cfg.PaddleAPIKey != "cfg-paddle-key-valid-11" || cfg.PaddleWebhookSecret != "cfg-paddle-hook-valid-22" ||
+		if cfg.PaddleAPIKey != "cfg-paddle-key-valid-11" || cfg.PaddleWebhookSecret != "cfg-paddle-hook-valid-22-0123456789abcdef" ||
 			cfg.PaddlePriceIDMonthly != "pri_cfg_month_33" || cfg.PaddlePriceIDYearly != "pri_cfg_year_44" ||
 			cfg.PaddleAPIBaseURL() != "https://sandbox-api.paddle.com" {
 			t.Errorf("Paddle config = %q %q %q %q %q, want the trimmed values", cfg.PaddleAPIKey, cfg.PaddleWebhookSecret,
@@ -147,31 +147,36 @@ func TestSubEC24_LoadConfig_RejectsInvalidPaddleSettings(t *testing.T) {
 	})
 
 	disabled := map[string]func(map[string]string){
-		"webhook_secret_missing": func(env map[string]string) { delete(env, envPaddleHookKey) },
-		"webhook_secret_blank":   func(env map[string]string) { env[envPaddleHookKey] = "   " },
+		"price_ids_missing": func(env map[string]string) { delete(env, envMonthlyPrice); delete(env, envYearlyPrice) },
+		"price_ids_blank":   func(env map[string]string) { env[envMonthlyPrice], env[envYearlyPrice] = "   ", " " },
 		"no_paddle_values": func(env map[string]string) {
 			for _, k := range []string{envPaddleKey, envPaddleHookKey, envMonthlyPrice, envYearlyPrice, envAllowedPrices} {
 				delete(env, k)
 			}
 		},
+		"payment_only": func(env map[string]string) {
+			delete(env, envMonthlyPrice)
+			delete(env, envYearlyPrice)
+			env[envPaddleBaseURL] = "https://paddle-base.example.com/v1"
+		},
 		"other_values_invalid": func(env map[string]string) {
+			delete(env, envMonthlyPrice)
+			delete(env, envYearlyPrice)
 			delete(env, envPaddleHookKey)
 			delete(env, envPaddleKey)
-			env[envMonthlyPrice] = "CHANGE_ME_monthmarker_c3"
-			env[envYearlyPrice] = "CHANGE_ME_monthmarker_c3"
 			env[envPaddleBaseURL] = "https://paddle-base.example.com/v1"
 		},
 	}
 	for name, mutate := range disabled {
-		t.Run("without_webhook_secret_skips_checks_"+name, func(t *testing.T) {
+		t.Run("without_price_ids_skips_checks_"+name, func(t *testing.T) {
 			env := subscriptionEnv()
 			mutate(env)
 			cfg, err := app.LoadConfig(lookupFrom(env))
 			if err != nil {
-				t.Fatalf("LoadConfig(no webhook secret) error = %v, want nil", err)
+				t.Fatalf("LoadConfig(no price IDs) error = %v, want nil", err)
 			}
 			if cfg.SubscriptionEnabled() {
-				t.Errorf("SubscriptionEnabled = true without %s, want false", envPaddleHookKey)
+				t.Errorf("SubscriptionEnabled = true without %s and %s, want false", envMonthlyPrice, envYearlyPrice)
 			}
 		})
 	}
@@ -205,10 +210,14 @@ func TestSubEC24_LoadConfig_RejectsInvalidPaddleSettings(t *testing.T) {
 		{name: "api_key_missing", key: envPaddleKey, remove: true},
 		{name: "api_key_blank", key: envPaddleKey, value: "   "},
 		{name: "api_key_change_me", key: envPaddleKey, value: "CHANGE_ME_keymarker_a1"},
-		{name: "webhook_secret_change_me", key: envPaddleHookKey, value: "CHANGE_ME_hookmarker_b2"},
-		{name: "monthly_price_missing", key: envMonthlyPrice, remove: true},
+		{name: "webhook_secret_missing", key: envPaddleHookKey, remove: true},
+		{name: "webhook_secret_blank", key: envPaddleHookKey, value: "   "},
+		{name: "webhook_secret_change_me", key: envPaddleHookKey, value: "CHANGE_ME_hookmarker_b2_0123456789abcdef"},
+		{name: "webhook_secret_31_bytes", key: envPaddleHookKey, value: strings.Repeat("h", 31)},
+		{name: "only_yearly_price_set", key: envMonthlyPrice, remove: true, named: []string{envMonthlyPrice}},
+		{name: "only_yearly_price_set_monthly_blank", key: envMonthlyPrice, value: "  ", named: []string{envMonthlyPrice}},
 		{name: "monthly_price_change_me", key: envMonthlyPrice, value: "CHANGE_ME_monthmarker_c3"},
-		{name: "yearly_price_missing", key: envYearlyPrice, remove: true},
+		{name: "only_monthly_price_set", key: envYearlyPrice, remove: true},
 		{name: "yearly_price_change_me", key: envYearlyPrice, value: "CHANGE_ME_yearmarker_d4"},
 		{name: "same_price_ids", key: envYearlyPrice, value: "pri_cfg_month_33", named: []string{envMonthlyPrice, envYearlyPrice}},
 		{name: "same_price_ids_after_trim", key: envYearlyPrice, value: "  pri_cfg_month_33 ", named: []string{envMonthlyPrice, envYearlyPrice}},
@@ -246,9 +255,9 @@ func TestSubEC24_NewHandler_RejectsInvalidPaddleSettings(t *testing.T) {
 		mutate func(*app.Config)
 		named  []string
 	}{
-		{"empty_monthly_price", func(c *app.Config) { c.PaddlePriceIDMonthly = "" }, []string{"PaddlePriceIDMonthly", envMonthlyPrice}},
-		{"empty_yearly_price", func(c *app.Config) { c.PaddlePriceIDYearly = "" }, []string{"PaddlePriceIDYearly", envYearlyPrice}},
 		{"same_price_ids", func(c *app.Config) { c.PaddlePriceIDYearly = c.PaddlePriceIDMonthly }, []string{"PaddlePriceID", "MOADM_PADDLE_PRICE_ID"}},
+		{"payment_off_without_webhook_secret", func(c *app.Config) { c.PaddleWebhookSecret = "" }, []string{"payments are off"}},
+		{"payment_off_without_api_key", func(c *app.Config) { c.PaddleAPIKey = "" }, []string{"payments are off"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -267,6 +276,19 @@ func TestSubEC24_NewHandler_RejectsInvalidPaddleSettings(t *testing.T) {
 					t.Errorf("panic %q contains a configured value", msg)
 				}
 			}
+		})
+	}
+}
+
+func TestSubEC24_NewHandler_OnePriceIDTurnsSubscriptionOff(t *testing.T) {
+	for name, mutate := range map[string]func(*app.Config){
+		"empty_monthly_price": func(c *app.Config) { c.PaddlePriceIDMonthly = "" },
+		"empty_yearly_price":  func(c *app.Config) { c.PaddlePriceIDYearly = "" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, withSubscription())
+			off := e.variant("", mutate)
+			expectError(t, off.do(http.MethodGet, "/v1/plans", "", nil), http.StatusServiceUnavailable, "SUBSCRIPTION_DISABLED")
 		})
 	}
 }
