@@ -17,7 +17,7 @@ func (e *env) dbContains(t *testing.T, table, s string) bool {
 	if err != nil {
 		t.Fatalf("query %s: %v", table, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	cols, err := rows.Columns()
 	if err != nil {
 		t.Fatalf("columns: %v", err)

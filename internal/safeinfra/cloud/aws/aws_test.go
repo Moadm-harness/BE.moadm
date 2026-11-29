@@ -813,7 +813,7 @@ func TestSessionErrors_EC15(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			s := openSession(t, testRegion, tc.mock)
-			expectCloudError(t, tc.call(s), cloud.CodeNotFound)
+			_ = expectCloudError(t, tc.call(s), cloud.CodeNotFound)
 		})
 	}
 }
