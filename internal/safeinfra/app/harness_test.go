@@ -104,6 +104,7 @@ type fakeAWS struct {
 	validateCalls int
 	openCalls     int
 	sessionCalls  int
+	opened        []openArgs
 
 	ec2     []cloud.EC2Instance
 	s3      []cloud.S3Bucket
@@ -145,10 +146,16 @@ func (f *fakeAWS) ValidateCredential(_ context.Context, _ cloud.Credentials) (st
 	return testAccountID, nil
 }
 
-func (f *fakeAWS) Open(_ context.Context, _ cloud.Credentials, _ string) (cloud.Session, error) {
+type openArgs struct {
+	cred   cloud.Credentials
+	region string
+}
+
+func (f *fakeAWS) Open(_ context.Context, cred cloud.Credentials, region string) (cloud.Session, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.openCalls++
+	f.opened = append(f.opened, openArgs{cred: cred, region: region})
 	return &fakeSession{f: f}, nil
 }
 
@@ -156,6 +163,18 @@ func (f *fakeAWS) calls() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.validateCalls + f.openCalls + f.sessionCalls
+}
+
+func (f *fakeAWS) validations() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.validateCalls
+}
+
+func (f *fakeAWS) openedWith() []openArgs {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.opened)
 }
 
 func (f *fakeAWS) setValidateErr(err error) {

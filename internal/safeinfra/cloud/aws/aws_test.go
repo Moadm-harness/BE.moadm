@@ -235,10 +235,9 @@ func (m *rdsMock) DescribeDBInstances(_ context.Context, in *rds.DescribeDBInsta
 }
 
 type s3Bucket struct {
-	name     string
-	region   string
-	location string
-	created  time.Time
+	name    string
+	region  string
+	created time.Time
 }
 
 type s3Mock struct {
@@ -247,15 +246,6 @@ type s3Mock struct {
 	mu      sync.Mutex
 	buckets []s3Bucket
 	err     error
-}
-
-func (m *s3Mock) find(name string) (s3Bucket, bool) {
-	for _, b := range m.buckets {
-		if b.name == name {
-			return b, true
-		}
-	}
-	return s3Bucket{}, false
 }
 
 func (m *s3Mock) ListBuckets(_ context.Context, in *s3.ListBucketsInput, _ ...func(*s3.Options)) (*s3.ListBucketsOutput, error) {
@@ -287,32 +277,6 @@ func (m *s3Mock) ListBuckets(_ context.Context, in *s3.ListBucketsInput, _ ...fu
 		})
 	}
 	return out, nil
-}
-
-func (m *s3Mock) GetBucketLocation(_ context.Context, in *s3.GetBucketLocationInput, _ ...func(*s3.Options)) (*s3.GetBucketLocationOutput, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.err != nil {
-		return nil, m.err
-	}
-	b, ok := m.find(sdkaws.ToString(in.Bucket))
-	if !ok {
-		return nil, wrapAPIError("S3", "GetBucketLocation", 404, &s3types.NoSuchBucket{Message: sdkaws.String("The specified bucket does not exist")})
-	}
-	return &s3.GetBucketLocationOutput{LocationConstraint: s3types.BucketLocationConstraint(b.location)}, nil
-}
-
-func (m *s3Mock) HeadBucket(_ context.Context, in *s3.HeadBucketInput, _ ...func(*s3.Options)) (*s3.HeadBucketOutput, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.err != nil {
-		return nil, m.err
-	}
-	b, ok := m.find(sdkaws.ToString(in.Bucket))
-	if !ok {
-		return nil, wrapAPIError("S3", "HeadBucket", 404, &s3types.NotFound{Message: sdkaws.String("Not Found")})
-	}
-	return &s3.HeadBucketOutput{BucketRegion: sdkaws.String(b.region)}, nil
 }
 
 func openSession(t *testing.T, region string, clients awsprovider.Clients) cloud.Session {
@@ -542,10 +506,10 @@ func TestSessionList_AC14(t *testing.T) {
 	t.Run("S3 목록은 요청 region의 버킷만 돌려준다", func(t *testing.T) {
 		created := time.Date(2024, 5, 1, 0, 0, 0, 0, time.UTC)
 		buckets := []s3Bucket{
-			{name: "eu-legacy", region: "eu-west-1", location: "EU", created: created},
-			{name: "seoul-a", region: "ap-northeast-2", location: "ap-northeast-2", created: created},
-			{name: "seoul-b", region: "ap-northeast-2", location: "ap-northeast-2", created: created},
-			{name: "virginia-a", region: "us-east-1", location: "", created: created},
+			{name: "eu-legacy", region: "eu-west-1", created: created},
+			{name: "seoul-a", region: "ap-northeast-2", created: created},
+			{name: "seoul-b", region: "ap-northeast-2", created: created},
+			{name: "virginia-a", region: "us-east-1", created: created},
 		}
 		cases := []struct {
 			region string
@@ -691,9 +655,9 @@ func TestSessionGet_AC15(t *testing.T) {
 	t.Run("S3 버킷과 region 정규화", func(t *testing.T) {
 		created := time.Date(2024, 5, 1, 12, 0, 0, 0, time.UTC)
 		m := &s3Mock{buckets: []s3Bucket{
-			{name: "eu-legacy", region: "eu-west-1", location: "EU", created: created},
-			{name: "seoul-a", region: "ap-northeast-2", location: "ap-northeast-2", created: created},
-			{name: "virginia-a", region: "us-east-1", location: "", created: created},
+			{name: "eu-legacy", region: "eu-west-1", created: created},
+			{name: "seoul-a", region: "ap-northeast-2", created: created},
+			{name: "virginia-a", region: "us-east-1", created: created},
 		}}
 		cases := []struct{ region, bucket string }{
 			{"ap-northeast-2", "seoul-a"},
@@ -771,7 +735,7 @@ func TestSessionErrors_EC14(t *testing.T) {
 
 func TestSessionErrors_EC15(t *testing.T) {
 	ctx := context.Background()
-	buckets := []s3Bucket{{name: "virginia-a", region: "us-east-1", location: "", created: time.Date(2024, 5, 1, 0, 0, 0, 0, time.UTC)}}
+	buckets := []s3Bucket{{name: "virginia-a", region: "us-east-1", created: time.Date(2024, 5, 1, 0, 0, 0, 0, time.UTC)}}
 	cases := []struct {
 		name string
 		call func(cloud.Session) error
@@ -814,6 +778,32 @@ func TestSessionErrors_EC15(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := openSession(t, testRegion, tc.mock)
 			_ = expectCloudError(t, tc.call(s), cloud.CodeNotFound)
+		})
+	}
+}
+
+func TestSessionS3HTTPStatus_EC15(t *testing.T) {
+	ctx := context.Background()
+	const unmappedCode = "UnmappedS3Error"
+	cases := []struct {
+		name   string
+		status int
+		want   cloud.ErrorCode
+	}{
+		{"표에 없는 코드 + HTTP 404는 RESOURCE_NOT_FOUND", http.StatusNotFound, cloud.CodeNotFound},
+		{"표에 없는 코드 + HTTP 500은 AWS_ERROR", http.StatusInternalServerError, cloud.CodeUpstream},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := &s3Mock{err: apiError("S3", "ListBuckets", tc.status, unmappedCode, "S3 says no")}
+			s := openSession(t, testRegion, awsprovider.Clients{S3: m})
+
+			_, err := s.GetS3Bucket(ctx, "missing-bucket")
+
+			cerr := expectCloudError(t, err, tc.want)
+			if cerr.Message != "S3 says no" {
+				t.Errorf("message = %q, want the AWS message", cerr.Message)
+			}
 		})
 	}
 }

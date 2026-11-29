@@ -143,10 +143,14 @@ func TestRegisterCredential_EC07(t *testing.T) {
 	e := newEnv(t)
 	s := e.login(t, "a@example.com")
 	e.addCredential(t, s.access, "prod")
+	validations := e.aws.validations()
 
 	r := e.request(t, http.MethodPost, "/cloud-credentials", credentialBody("prod", "AKIAZZZZZZZZZZZZ9999"), s.access)
 
 	expectError(t, r, http.StatusConflict, "ALIAS_CONFLICT")
+	if d := e.aws.validations() - validations; d != 0 {
+		t.Errorf("ValidateCredential calls = %d, want 0 (the alias is checked before the provider)", d)
+	}
 	_, items := e.listCredentials(t, s.access)
 	if len(items) != 1 {
 		t.Fatalf("items = %v, want the original key only", items)

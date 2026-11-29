@@ -98,6 +98,34 @@ func TestAuthorizeDecision_AC11(t *testing.T) {
 	}
 }
 
+func TestAuthorizeRequestInfo_AC11(t *testing.T) {
+	e := newEnv(t)
+	s := e.login(t, "a@example.com")
+	requestID := e.startAuthorization(t, e.registerClient(t))
+
+	r := e.request(t, http.MethodGet, "/oauth/authorize/requests/"+url.PathEscape(requestID), nil, s.access)
+
+	if r.status != http.StatusOK {
+		t.Fatalf("status = %d, want 200; %s", r.status, r)
+	}
+	var body struct {
+		RequestID    string `json:"request_id"`
+		ClientName   string `json:"client_name"`
+		RedirectHost string `json:"redirect_host"`
+		Scope        string `json:"scope"`
+	}
+	r.decode(t, &body)
+	registered, err := url.Parse(redirectURI)
+	if err != nil {
+		t.Fatalf("parse redirect URI: %v", err)
+	}
+	if body.RequestID != requestID || body.ClientName != "Test MCP Client" ||
+		body.RedirectHost != registered.Host || body.Scope != "mcp" {
+		t.Fatalf("request info = %+v, want request_id %s, client_name Test MCP Client, redirect_host %s, scope mcp; %s",
+			body, requestID, registered.Host, r)
+	}
+}
+
 func TestTokenExchange_AC12(t *testing.T) {
 	t.Run("access 1시간과 refresh를 돌려준다", func(t *testing.T) {
 		e := newEnv(t)

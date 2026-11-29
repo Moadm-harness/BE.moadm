@@ -1,6 +1,8 @@
 package app_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -144,7 +146,85 @@ func TestCriticalTools_AC16(t *testing.T) {
 			if n := e.count(t, "audit_logs"); n != audits+1 {
 				t.Errorf("audit_logs = %d, want %d (one row added)", n, audits+1)
 			}
+
+			var userID, toolName, alias, rawArgs string
+			var createdAt int64
+			err := e.db.QueryRow(`SELECT user_id, tool_name, credential_alias, arguments, created_at
+				FROM audit_logs ORDER BY id DESC LIMIT 1`).Scan(&userID, &toolName, &alias, &rawArgs, &createdAt)
+			if err != nil {
+				t.Fatalf("read audit row: %v", err)
+			}
+			if userID != a.browser.userID || toolName != tool || alias != "prod" {
+				t.Errorf("audit row user_id=%q tool_name=%q credential_alias=%q, want %q, %q, %q",
+					userID, toolName, alias, a.browser.userID, tool, "prod")
+			}
+			var args map[string]any
+			if err := json.Unmarshal([]byte(rawArgs), &args); err != nil {
+				t.Fatalf("audit arguments %q are not JSON: %v", rawArgs, err)
+			}
+			if args["credential_alias"] != "prod" || args["region"] != testRegion || args["id"] != ids[tool] {
+				t.Errorf("audit arguments = %v, want credential_alias=prod, region=%s, id=%s", args, testRegion, ids[tool])
+			}
+			if want := e.clock.Now().Unix(); createdAt != want {
+				t.Errorf("audit created_at = %d, want the fake clock time %d", createdAt, want)
+			}
 		})
+	}
+}
+
+func TestCriticalToolsSkipDecrypt_AC16(t *testing.T) {
+	e := newEnv(t)
+	a := e.newActor(t, "a@example.com", "prod")
+	res, err := e.db.Exec(`UPDATE cloud_credentials SET secret_ciphertext = ? WHERE alias = ?`,
+		bytes.Repeat([]byte{0xff}, 48), "prod")
+	if err != nil {
+		t.Fatalf("corrupt ciphertext: %v", err)
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		t.Fatalf("corrupted rows = %d, want 1", n)
+	}
+	calls := e.aws.calls()
+
+	t.Run("크리티컬 도구는 손상된 키로도 차단 경고를 돌려준다", func(t *testing.T) {
+		res := callTool(t, a.cs, "aws_terminate_ec2_instance", toolArgs("prod", "id", e.aws.ec2[0].ID))
+		expectToolError(t, res, "CRITICAL_OPERATION_BLOCKED")
+	})
+
+	t.Run("조회 도구는 같은 키를 복호화하지 못한다", func(t *testing.T) {
+		res := callTool(t, a.cs, "aws_list_ec2_instances", toolArgs("prod"))
+		expectToolError(t, res, "CREDENTIAL_UNREADABLE")
+	})
+
+	if d := e.aws.calls() - calls; d != 0 {
+		t.Errorf("AWS calls = %d, want 0", d)
+	}
+}
+
+func TestReadToolCredentialPassthrough_AC14(t *testing.T) {
+	stop := captureLogs(t)
+	e := newEnv(t)
+	a := e.newActor(t, "a@example.com", "prod")
+	const region = "us-west-2"
+	args := toolArgs("prod", "limit", 1)
+	args["region"] = region
+
+	res := callTool(t, a.cs, "aws_list_ec2_instances", args)
+
+	expectToolOK(t, res)
+	opened := e.aws.openedWith()
+	if len(opened) != 1 {
+		t.Fatalf("Open calls = %d, want 1", len(opened))
+	}
+	want := cloud.Credentials{AccessKeyID: testAccessKey, SecretAccessKey: testSecret}
+	if opened[0].cred != want || opened[0].region != region {
+		t.Errorf("Open got key id %q, secret match %v, region %q; want the registered key and region %q",
+			opened[0].cred.AccessKeyID, opened[0].cred.SecretAccessKey == testSecret, opened[0].region, region)
+	}
+	if strings.Contains(res.all, testSecret) {
+		t.Errorf("result contains the secret: %s", res.all)
+	}
+	if logs := stop(); strings.Contains(logs, testSecret) {
+		t.Errorf("logs contain the secret")
 	}
 }
 
