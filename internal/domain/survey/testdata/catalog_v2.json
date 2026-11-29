@@ -1,0 +1,399 @@
+{
+  "version": "test-2",
+  "toolQuestionId": "tool",
+  "fragments": [
+    {
+      "id": "f-go-test",
+      "category": "lang",
+      "name": "Go Testing",
+      "description": "Go test rules",
+      "instruction": "Write table-driven tests.",
+      "requiresKey": false,
+      "external": false,
+      "vetted": true,
+      "unsupportedTools": []
+    },
+    {
+      "id": "f-go-bench",
+      "category": "lang",
+      "name": "Go Benchmarks",
+      "description": "Go benchmark rules",
+      "instruction": "Add benchmarks for hot paths.",
+      "requiresKey": false,
+      "external": false,
+      "vetted": true,
+      "unsupportedTools": []
+    },
+    {
+      "id": "f-py",
+      "category": "lang",
+      "name": "Python Basics v2",
+      "description": "Python project rules v2",
+      "instruction": "Use ruff, pytest, and uv (v2).",
+      "requiresKey": false,
+      "external": false,
+      "vetted": true,
+      "unsupportedTools": []
+    },
+    {
+      "id": "f-a",
+      "category": "extra",
+      "name": "Fragment A",
+      "description": "Replace condition",
+      "instruction": "Apply A.",
+      "requiresKey": false,
+      "external": false,
+      "vetted": true,
+      "unsupportedTools": []
+    },
+    {
+      "id": "f-b",
+      "category": "extra",
+      "name": "Fragment B",
+      "description": "Replaced fragment",
+      "instruction": "Apply B.",
+      "requiresKey": false,
+      "external": false,
+      "vetted": true,
+      "unsupportedTools": []
+    },
+    {
+      "id": "f-c",
+      "category": "extra",
+      "name": "Fragment C",
+      "description": "Replacement fragment",
+      "instruction": "Apply C.",
+      "requiresKey": false,
+      "external": false,
+      "vetted": true,
+      "unsupportedTools": []
+    },
+    {
+      "id": "f-trigger",
+      "category": "extra",
+      "name": "Trigger",
+      "description": "Imply condition",
+      "instruction": "Apply trigger.",
+      "requiresKey": false,
+      "external": false,
+      "vetted": true,
+      "unsupportedTools": []
+    },
+    {
+      "id": "f-implied",
+      "category": "extra",
+      "name": "Implied",
+      "description": "Added by imply",
+      "instruction": "Apply implied.",
+      "requiresKey": false,
+      "external": false,
+      "vetted": true,
+      "unsupportedTools": []
+    },
+    {
+      "id": "f-api",
+      "category": "integration",
+      "name": "External API",
+      "description": "Needs an API key",
+      "instruction": "Call the API with a key.",
+      "requiresKey": true,
+      "external": false,
+      "vetted": true,
+      "unsupportedTools": []
+    },
+    {
+      "id": "f-vault",
+      "category": "security",
+      "name": "Key Vault",
+      "description": "Keeps keys safe",
+      "instruction": "Store keys outside the repo.",
+      "requiresKey": false,
+      "external": false,
+      "vetted": true,
+      "unsupportedTools": []
+    },
+    {
+      "id": "f-ex1",
+      "category": "style",
+      "name": "Exclusive One",
+      "description": "First in group",
+      "instruction": "Apply exclusive one.",
+      "requiresKey": false,
+      "external": false,
+      "vetted": true,
+      "unsupportedTools": []
+    },
+    {
+      "id": "f-ex2",
+      "category": "style",
+      "name": "Exclusive Two",
+      "description": "Second in group",
+      "instruction": "Apply exclusive two.",
+      "requiresKey": false,
+      "external": false,
+      "vetted": true,
+      "unsupportedTools": []
+    },
+    {
+      "id": "f-trigger2",
+      "category": "style",
+      "name": "Trigger Two",
+      "description": "Implies exclusive one",
+      "instruction": "Apply trigger two.",
+      "requiresKey": false,
+      "external": false,
+      "vetted": true,
+      "unsupportedTools": []
+    },
+    {
+      "id": "f-ext",
+      "category": "external",
+      "name": "Unvetted External Pack",
+      "description": "Not reviewed",
+      "instruction": "Install the external pack.",
+      "requiresKey": false,
+      "external": true,
+      "vetted": false,
+      "unsupportedTools": []
+    },
+    {
+      "id": "f-nocodex",
+      "category": "tooling",
+      "name": "Native Hooks",
+      "description": "Not supported by codex",
+      "instruction": "Register the hooks.",
+      "requiresKey": false,
+      "external": false,
+      "vetted": true,
+      "unsupportedTools": [
+        "codex"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "tool",
+      "category": "tool",
+      "text": "Which AI tool?",
+      "type": "single",
+      "required": true,
+      "options": [
+        {
+          "id": "claude",
+          "label": "Claude",
+          "fragments": []
+        },
+        {
+          "id": "codex",
+          "label": "Codex",
+          "fragments": []
+        },
+        {
+          "id": "grok",
+          "label": "Grok",
+          "fragments": []
+        }
+      ]
+    },
+    {
+      "id": "lang",
+      "category": "lang",
+      "text": "Which languages?",
+      "type": "multi",
+      "required": true,
+      "options": [
+        {
+          "id": "go",
+          "label": "Go",
+          "fragments": []
+        },
+        {
+          "id": "py",
+          "label": "Python",
+          "fragments": [
+            "f-py"
+          ]
+        },
+        {
+          "id": "ts",
+          "label": "TypeScript",
+          "fragments": []
+        }
+      ]
+    },
+    {
+      "id": "go_detail",
+      "category": "lang",
+      "text": "Go testing?",
+      "type": "single",
+      "required": true,
+      "showIf": {
+        "questionId": "lang",
+        "anyOf": [
+          "go"
+        ]
+      },
+      "options": [
+        {
+          "id": "testing",
+          "label": "Testing",
+          "fragments": [
+            "f-go-test"
+          ]
+        },
+        {
+          "id": "none",
+          "label": "None",
+          "fragments": []
+        }
+      ]
+    },
+    {
+      "id": "go_extra",
+      "category": "lang",
+      "text": "Go extras?",
+      "type": "multi",
+      "required": false,
+      "showIf": {
+        "questionId": "go_detail",
+        "anyOf": [
+          "testing"
+        ]
+      },
+      "options": [
+        {
+          "id": "bench",
+          "label": "Benchmarks",
+          "fragments": [
+            "f-go-bench"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "extras",
+      "category": "extra",
+      "text": "Extras?",
+      "type": "multi",
+      "required": false,
+      "options": [
+        {
+          "id": "opt-a",
+          "label": "A",
+          "fragments": [
+            "f-a"
+          ]
+        },
+        {
+          "id": "opt-b",
+          "label": "B",
+          "fragments": [
+            "f-b"
+          ]
+        },
+        {
+          "id": "opt-c",
+          "label": "C",
+          "fragments": [
+            "f-c"
+          ]
+        },
+        {
+          "id": "opt-trigger",
+          "label": "Trigger",
+          "fragments": [
+            "f-trigger"
+          ]
+        },
+        {
+          "id": "opt-api",
+          "label": "API",
+          "fragments": [
+            "f-api"
+          ]
+        },
+        {
+          "id": "opt-ex1",
+          "label": "Exclusive one",
+          "fragments": [
+            "f-ex1"
+          ]
+        },
+        {
+          "id": "opt-ex2",
+          "label": "Exclusive two",
+          "fragments": [
+            "f-ex2"
+          ]
+        },
+        {
+          "id": "opt-trigger2",
+          "label": "Trigger two",
+          "fragments": [
+            "f-trigger2"
+          ]
+        },
+        {
+          "id": "opt-ext",
+          "label": "External",
+          "fragments": [
+            "f-ext"
+          ]
+        },
+        {
+          "id": "opt-nocodex",
+          "label": "Native hooks",
+          "fragments": [
+            "f-nocodex"
+          ]
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "r-replace",
+      "type": "replace",
+      "description": "A and B together use C instead of B",
+      "when": [
+        "f-a"
+      ],
+      "from": "f-b",
+      "to": "f-c"
+    },
+    {
+      "id": "r-imply",
+      "type": "imply",
+      "description": "Trigger adds implied",
+      "hasFragment": [
+        "f-trigger"
+      ],
+      "add": "f-implied"
+    },
+    {
+      "id": "r-imply-key",
+      "type": "imply",
+      "description": "Key fragments add the vault",
+      "anyRequiresKey": true,
+      "add": "f-vault"
+    },
+    {
+      "id": "r-imply-ex",
+      "type": "imply",
+      "description": "Trigger two adds exclusive one",
+      "hasFragment": [
+        "f-trigger2"
+      ],
+      "add": "f-ex1"
+    },
+    {
+      "id": "r-exclusive",
+      "type": "exclusive",
+      "description": "Only one exclusive style",
+      "group": [
+        "f-ex1",
+        "f-ex2"
+      ]
+    }
+  ]
+}

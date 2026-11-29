@@ -1,7 +1,10 @@
-# SQLite database files
+secret/
+data/
+!internal/saasinfo/seed/data/
+.env
 *.db
 *.db-wal
 *.db-shm
-
-# Local environment
-.env
+*.db-journal
+*.exe
+/bin/
