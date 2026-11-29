@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moadm-harness/BE.moadm/internal/paddle/paddletest"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle/paddletest"
 	"github.com/Moadm-harness/BE.moadm/internal/usecase"
 )
 

@@ -14,7 +14,7 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/app"
 	"github.com/Moadm-harness/BE.moadm/internal/auth"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/account"
-	"github.com/Moadm-harness/BE.moadm/internal/paddle"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 	"github.com/Moadm-harness/BE.moadm/internal/repository"
 )
 

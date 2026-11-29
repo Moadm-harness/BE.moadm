@@ -21,8 +21,8 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/app"
 	"github.com/Moadm-harness/BE.moadm/internal/auth"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey/catalog"
-	"github.com/Moadm-harness/BE.moadm/internal/paddle/paddletest"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/mail"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle/paddletest"
 	"github.com/Moadm-harness/BE.moadm/internal/saasinfo"
 	"github.com/Moadm-harness/BE.moadm/internal/saasinfo/wire"
 )

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/Moadm-harness/BE.moadm/internal/app"
-	"github.com/Moadm-harness/BE.moadm/internal/paddle"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 )
 
 const testPaddleKey = "pdl_sdbx_apikey_secret_value"

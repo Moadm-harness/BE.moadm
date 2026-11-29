@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Moadm-harness/BE.moadm/internal/paddle"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 )
 
 // ErrNoSubscription is returned when the account has no linked Paddle subscription.

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/Moadm-harness/BE.moadm/internal/paddle"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 )
 
 func TestClient_GetSubscription_Q4_IncompleteOKIsUnavailable(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/Moadm-harness/BE.moadm/internal/paddle/paddletest"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle/paddletest"
 )
 
 func TestSubAC07_Webhook_PaymentAndSubscriptionShareTheURL(t *testing.T) {

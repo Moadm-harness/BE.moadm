@@ -11,7 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/Moadm-harness/BE.moadm/internal/auth"
-	"github.com/Moadm-harness/BE.moadm/internal/paddle"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 	"github.com/Moadm-harness/BE.moadm/internal/saasinfo"
 	"github.com/Moadm-harness/BE.moadm/internal/saasinfo/mcptool"
 	"github.com/Moadm-harness/BE.moadm/internal/saasinfo/store"

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Moadm-harness/BE.moadm/internal/paddle"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 )
 
 const testSecret = "pdl_ntfset_fakepaddle_secret_0123456789"

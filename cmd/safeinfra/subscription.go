@@ -10,7 +10,7 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/Moadm-harness/BE.moadm/internal/paddle"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/auth"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/config"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/store"

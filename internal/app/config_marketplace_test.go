@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/Moadm-harness/BE.moadm/internal/app"
-	"github.com/Moadm-harness/BE.moadm/internal/paddle"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 )
 
 // marketplaceEnv is validEnv with every Paddle value that paid purchases need.
