@@ -6,6 +6,7 @@ import (
 
 	"github.com/Moadm-harness/BE.moadm/internal/config"
 	"github.com/Moadm-harness/BE.moadm/internal/db"
+	"github.com/Moadm-harness/BE.moadm/internal/httpx"
 	"github.com/Moadm-harness/BE.moadm/internal/mailer"
 	"github.com/Moadm-harness/BE.moadm/internal/subscription"
 )
@@ -19,5 +20,11 @@ type deps struct {
 }
 
 func newHandler(d deps) http.Handler {
-	return http.NewServeMux()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", healthz)
+	return httpx.CORS(d.Config.CORSOrigin)(mux)
+}
+
+func healthz(w http.ResponseWriter, _ *http.Request) {
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
