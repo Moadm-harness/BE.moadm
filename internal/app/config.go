@@ -32,6 +32,11 @@ type Config struct {
 	KeyEncryptionSecret string
 	PublicBaseURL       string
 	CORSAllowedOrigins  []string
+
+	PaddleAPIKey          string
+	PaddleEnv             string
+	PaddleBaseURL         string
+	PaddleAllowedPriceIDs []string
 }
 
 // LoadConfig reads and validates configuration through lookup.
@@ -79,6 +84,8 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 		}
 		cfg.CORSAllowedOrigins = append(cfg.CORSAllowedOrigins, origin)
 	}
+
+	problems = append(problems, loadPaddle(get, &cfg)...)
 
 	if err := errors.Join(problems...); err != nil {
 		return Config{}, fmt.Errorf("invalid configuration: %w", err)
