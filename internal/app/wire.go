@@ -3,6 +3,7 @@ package app
 import (
 	"crypto/rand"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -13,12 +14,14 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/Moadm-harness/BE.moadm/internal/domain/subscription"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/filestore"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/gitfetch"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/hash"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/mail"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/token"
 	"github.com/Moadm-harness/BE.moadm/internal/repository"
 	"github.com/Moadm-harness/BE.moadm/internal/rest"
@@ -65,6 +68,8 @@ type Options struct {
 	MaxFileBytes       int64
 	ArchiveLimiter     *hash.Limiter
 	ArchiveWaitTimeout time.Duration
+
+	PaddleGateway usecase.PaddleGateway
 }
 
 // NewHandler builds the full HTTP handler with middleware and routes.
@@ -104,9 +109,10 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 	connUsecase := usecase.NewConnectionUsecase(kits, repository.NewAccountKeyRepository(db), opts.Survey, keyCipher, opts.Clock, opts.Rand)
 	gate := usecase.ArchiveGate{Limiter: opts.ArchiveLimiter, Wait: opts.ArchiveWaitTimeout}
 	presetUsecase := usecase.NewPresetUsecase(presets, files, opts.RepoFetcher, gate, opts.MaxFileBytes, opts.Clock, opts.Rand)
+	subscriptionAPI, subscriptionHook, requireAIKit := newSubscription(cfg, db, opts, paymentOn)
 	var webhooks *rest.WebhookHandler
 	if paymentOn {
-		webhooks = rest.NewWebhookHandler(usecase.NewPaymentWebhookUsecase(purchases, payment, opts.Clock), log)
+		webhooks = rest.NewWebhookHandler(usecase.NewPaymentWebhookUsecase(purchases, payment, opts.Clock), log).WithIgnoredEventHook(subscriptionHook)
 	}
 
 	h, limitFor := newRouter(routes{
@@ -125,6 +131,9 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 		requireAdmin: middleware.RequireAdmin(authUsecase, log),
 		submitLimit:  opts.MaxFileBytes + multipartAllowance,
 		mcp:          opts.MCP,
+
+		subscription: subscriptionAPI,
+		requireAIKit: requireAIKit,
 	}, log)
 	h = middleware.CORS(cfg.CORSAllowedOrigins)(h)
 	h = middleware.SecurityHeaders(h)
@@ -186,4 +195,45 @@ func (o Options) withDefaults() Options {
 		o.ArchiveWaitTimeout = DefaultArchiveWaitTimeout
 	}
 	return o
+}
+
+// Why: without both price IDs nothing subscription-related is built, so the subscription routes answer 503 and the kit APIs skip the check.
+func newSubscription(cfg Config, db *sql.DB, opts Options, paymentOn bool) (*rest.SubscriptionHandler, rest.IgnoredEventHook, func(http.Handler) http.Handler) {
+	if !cfg.SubscriptionEnabled() {
+		return nil, nil, func(next http.Handler) http.Handler { return next }
+	}
+	if err := checkPaddleSettings(cfg); err != nil {
+		panic(fmt.Sprintf("app: %v", err))
+	}
+	// Why: subscription events arrive only through the payment webhook handler, so without payments they would never be applied.
+	if !paymentOn {
+		panic("app: the subscription price IDs are set but payments are off; set the Paddle API key and webhook secret")
+	}
+	gateway := opts.PaddleGateway
+	if gateway == nil {
+		g, err := paddle.NewGateway(cfg.PaddleAPIKey, cfg.PaddleAPIBaseURL())
+		if err != nil {
+			panic(fmt.Sprintf("app: %v", err))
+		}
+		gateway = g
+	}
+	log := opts.Logger
+	catalog := subscription.NewCatalog(cfg.PaddlePriceIDMonthly, cfg.PaddlePriceIDYearly)
+	subs := usecase.NewSubscriptionUsecase(repository.NewSubscriptionRepository(db), gateway, catalog, opts.Clock, opts.Rand)
+	return rest.NewSubscriptionHandler(subs, log),
+		rest.SubscriptionWebhookHook(subs),
+		middleware.RequireEntitlement(subs, subscription.ProductAIKit, log)
+}
+
+// Why: a Config that skipped LoadConfig is checked too, so the subscription feature never runs with missing or equal price IDs.
+func checkPaddleSettings(cfg Config) error {
+	switch {
+	case cfg.PaddlePriceIDMonthly == "":
+		return errors.New("PaddlePriceIDMonthly is required")
+	case cfg.PaddlePriceIDYearly == "":
+		return errors.New("PaddlePriceIDYearly is required")
+	case cfg.PaddlePriceIDMonthly == cfg.PaddlePriceIDYearly:
+		return errors.New("PaddlePriceIDYearly must differ from PaddlePriceIDMonthly")
+	}
+	return nil
 }

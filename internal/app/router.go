@@ -38,12 +38,18 @@ type routes struct {
 	requireAdmin func(http.Handler) http.Handler
 	submitLimit  int64
 	mcp          http.Handler
+
+	subscription *rest.SubscriptionHandler
+	requireAIKit func(http.Handler) http.Handler
 }
 
 // Why: the limit lookup is returned apart from the handler so NewHandler can apply it outermost.
 func newRouter(rt routes, log *slog.Logger) (http.Handler, func(*http.Request) int64) {
 	jwt := func(h http.HandlerFunc) http.Handler { return rt.requireJWT(h) }
 	secretJWT := func(h http.HandlerFunc) http.Handler { return middleware.NoStore(rt.requireJWT(h)) }
+	paidJWT := func(h http.HandlerFunc) http.Handler { return rt.requireJWT(rt.requireAIKit(h)) }
+	paidSecretJWT := func(h http.HandlerFunc) http.Handler { return middleware.NoStore(rt.requireJWT(rt.requireAIKit(h))) }
+	paidKey := func(h http.HandlerFunc) http.Handler { return middleware.NoStore(rt.requireKey(rt.requireAIKit(h))) }
 	admin := func(h http.HandlerFunc) http.Handler { return rt.requireJWT(rt.requireAdmin(h)) }
 
 	mux := http.NewServeMux()
@@ -54,16 +60,16 @@ func newRouter(rt routes, log *slog.Logger) (http.Handler, func(*http.Request) i
 	mux.HandleFunc("POST /v1/auth/verify-email/resend", rt.auth.ResendVerification)
 	mux.Handle("GET /v1/survey", jwt(rt.survey.Get))
 	mux.Handle("POST /v1/kits/preview", jwt(rt.survey.Preview))
-	mux.Handle("POST /v1/kits", jwt(rt.kits.Create))
+	mux.Handle("POST /v1/kits", paidJWT(rt.kits.Create))
 	mux.Handle("GET /v1/kits", jwt(rt.kits.List))
 	mux.Handle("GET /v1/kits/{kitId}", jwt(rt.kits.Get))
-	mux.Handle("PUT /v1/kits/{kitId}", jwt(rt.kits.Update))
+	mux.Handle("PUT /v1/kits/{kitId}", paidJWT(rt.kits.Update))
 	mux.Handle("DELETE /v1/kits/{kitId}", jwt(rt.kits.Delete))
-	mux.Handle("POST /v1/kits/{kitId}/connection", secretJWT(rt.connection.Connect))
+	mux.Handle("POST /v1/kits/{kitId}/connection", paidSecretJWT(rt.connection.Connect))
 	mux.Handle("GET /v1/account/key", secretJWT(rt.connection.KeyStatus))
 	mux.Handle("POST /v1/account/key", secretJWT(rt.connection.RotateKey))
 	mux.Handle("DELETE /v1/account/key", jwt(rt.connection.RevokeKey))
-	mux.Handle("GET /v1/remote/kits/{kitId}", middleware.NoStore(rt.requireKey(http.HandlerFunc(rt.remote.Get))))
+	mux.Handle("GET /v1/remote/kits/{kitId}", paidKey(rt.remote.Get))
 	mcp := mcpRoute(rt.mcp, rt.requireKey, log)
 	mux.Handle("POST /mcp", mcp)
 	mux.Handle("GET /mcp", mcp)
@@ -84,6 +90,13 @@ func newRouter(rt routes, log *slog.Logger) (http.Handler, func(*http.Request) i
 	mux.Handle("POST /v1/presets/{presetId}/purchases", jwt(rt.purchases.Create))
 	mux.Handle("GET /v1/account/purchases", jwt(rt.purchases.ListMine))
 	mux.Handle(patternPaddleWebhook, webhookRoute(rt.webhooks, log))
+	sub := newSubscriptionRoutes(rt.subscription, log)
+	mux.HandleFunc("GET /v1/plans", sub.plans)
+	mux.Handle("GET /v1/subscription", jwt(sub.get))
+	mux.Handle("PATCH /v1/subscription", jwt(sub.changeInterval))
+	mux.Handle("POST /v1/subscription/cancellation", jwt(sub.scheduleCancellation))
+	mux.Handle("DELETE /v1/subscription/cancellation", jwt(sub.removeCancellation))
+	mux.Handle("GET /v1/entitlements", jwt(sub.entitlements))
 
 	limits := map[string]int64{
 		patternCreatePreset:  rt.submitLimit,
@@ -129,6 +142,33 @@ func mcpRoute(h http.Handler, requireKey func(http.Handler) http.Handler, log *s
 		}
 		guarded.ServeHTTP(w, r)
 	})
+}
+
+type subscriptionRoutes struct {
+	plans                http.HandlerFunc
+	get                  http.HandlerFunc
+	changeInterval       http.HandlerFunc
+	scheduleCancellation http.HandlerFunc
+	removeCancellation   http.HandlerFunc
+	entitlements         http.HandlerFunc
+}
+
+// Why: with the subscription feature off the routes stay registered and answer 503, and the JWT routes still answer 401 first.
+func newSubscriptionRoutes(s *rest.SubscriptionHandler, log *slog.Logger) subscriptionRoutes {
+	if s == nil {
+		off := func(w http.ResponseWriter, r *http.Request) {
+			httpx.RespondError(w, r, log, httpx.ErrSubscriptionDisabled)
+		}
+		return subscriptionRoutes{off, off, off, off, off, off}
+	}
+	return subscriptionRoutes{
+		plans:                s.Plans,
+		get:                  s.Get,
+		changeInterval:       s.ChangeInterval,
+		scheduleCancellation: s.ScheduleCancellation,
+		removeCancellation:   s.RemoveCancellation,
+		entitlements:         s.Entitlements,
+	}
 }
 
 // Why: a "/" catch-all would turn every 405 into 404, so the mux's own 404/405 answer is rewritten as JSON instead.

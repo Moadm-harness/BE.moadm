@@ -9,6 +9,8 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/domain/kit"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/preset"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/purchase"
+	"github.com/Moadm-harness/BE.moadm/internal/domain/subscription"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 )
 
 // AccountRepository stores accounts.
@@ -47,6 +49,22 @@ type AccountKeyRepository interface {
 	Delete(ctx context.Context, accountID string) error
 	FindByAccount(ctx context.Context, accountID string) (account.Key, error)
 	FindAccountIDByHash(ctx context.Context, hash string) (string, error)
+}
+
+// SubscriptionRepository stores subscriptions. Each Apply method runs in its own transaction.
+type SubscriptionRepository interface {
+	ApplyEvent(ctx context.Context, ev subscription.Event, version int64, cand subscription.Candidate, decide subscription.DecideFunc) (subscription.Result, error)
+	ApplyObservation(ctx context.Context, obs subscription.Observation, version int64, cand subscription.Candidate, decide subscription.DecideFunc) (subscription.Result, error)
+	FindValid(ctx context.Context, accountID string) (subscription.Subscription, error)
+	FindOwn(ctx context.Context, accountID string) (subscription.Subscription, error)
+	FindByPaddleID(ctx context.Context, paddleSubscriptionID string) (subscription.Subscription, error)
+}
+
+// PaddleGateway changes subscriptions through the Paddle API.
+type PaddleGateway interface {
+	CancelAtPeriodEnd(ctx context.Context, paddleSubscriptionID string) (paddle.Snapshot, error)
+	RemoveScheduledChange(ctx context.Context, paddleSubscriptionID string) (paddle.Snapshot, error)
+	ChangePrice(ctx context.Context, paddleSubscriptionID, priceID string) (paddle.Snapshot, error)
 }
 
 // PresetRepository stores presets and their versions. A method that changes several rows runs in one transaction.

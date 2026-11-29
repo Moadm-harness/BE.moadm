@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"net/http"
@@ -11,15 +12,25 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/usecase"
 )
 
+// IgnoredEventHook handles the raw body of a verified webhook event that payments do not use.
+type IgnoredEventHook func(ctx context.Context, body []byte) error
+
 // WebhookHandler receives payment provider webhooks.
 type WebhookHandler struct {
 	webhooks *usecase.PaymentWebhookUsecase
+	ignored  IgnoredEventHook
 	log      *slog.Logger
 }
 
 // NewWebhookHandler returns a WebhookHandler.
 func NewWebhookHandler(webhooks *usecase.PaymentWebhookUsecase, log *slog.Logger) *WebhookHandler {
 	return &WebhookHandler{webhooks: webhooks, log: log}
+}
+
+// WithIgnoredEventHook sets the hook for verified events that payments ignore. A nil hook keeps them ignored.
+func (h *WebhookHandler) WithIgnoredEventHook(hook IgnoredEventHook) *WebhookHandler {
+	h.ignored = hook
+	return h
 }
 
 // Paddle handles POST /v1/webhooks/paddle. The signature covers the raw body bytes, so the body is read as is.
@@ -38,6 +49,12 @@ func (h *WebhookHandler) Paddle(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		httpx.RespondError(w, r, h.log, err)
 		return
+	}
+	if res.Outcome == purchase.OutcomeIgnored && h.ignored != nil {
+		if err := h.ignored(r.Context(), body); err != nil {
+			httpx.RespondError(w, r, h.log, err)
+			return
+		}
 	}
 	h.logResult(r, res)
 	httpx.JSON(w, http.StatusOK, struct{}{})

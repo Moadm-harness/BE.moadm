@@ -37,6 +37,7 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/hash"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/mail"
+	"github.com/Moadm-harness/BE.moadm/internal/usecase"
 )
 
 const (
@@ -108,6 +109,7 @@ type envOptions struct {
 	hashWait time.Duration
 	logs     io.Writer
 	maxFile  int64
+	paddle   usecase.PaddleGateway
 }
 
 type envOption func(*envOptions)
@@ -247,6 +249,9 @@ func newEnv(t *testing.T, options ...envOption) *testEnv {
 		RepoFetcher:     e.fetcher,
 		Payment:         e.payment,
 		MaxFileBytes:    o.maxFile,
+	}
+	if o.paddle != nil {
+		e.enableSubscription(o.paddle)
 	}
 	e.h = app.NewHandler(e.cfg, db, e.opts)
 	if e.h == nil {
@@ -396,7 +401,11 @@ func (e *testEnv) newAccount() account {
 	if created.AccountID == "" || tok.AccessToken == "" {
 		e.t.Fatalf("signup/login returned empty accountId or accessToken")
 	}
-	return account{ID: created.AccountID, Email: email, Token: tok.AccessToken}
+	acc := account{ID: created.AccountID, Email: email, Token: tok.AccessToken}
+	if e.cfg.SubscriptionEnabled() {
+		e.insertSubscription(acc.ID, storedSub{paddleID: "sub_" + acc.ID, status: "active"})
+	}
+	return acc
 }
 
 type reasonView struct {

@@ -47,6 +47,9 @@ type Config struct {
 	MailDriver   string
 	ResendAPIKey string
 	ResendFrom   string
+
+	PaddlePriceIDMonthly string
+	PaddlePriceIDYearly  string
 }
 
 // LoadConfig reads and validates configuration through lookup.
@@ -106,6 +109,7 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 	if cfg.PaddleWebhookSecret != "" {
 		problems = append(problems, checkSecret(envPaddleWebhookName, cfg.PaddleWebhookSecret))
 	}
+	problems = append(problems, loadSubscription(get, &cfg)...)
 
 	if err := errors.Join(problems...); err != nil {
 		return Config{}, fmt.Errorf("invalid configuration: %w", err)

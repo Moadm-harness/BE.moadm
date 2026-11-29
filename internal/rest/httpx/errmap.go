@@ -8,6 +8,7 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/domain/kit"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/preset"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/purchase"
+	"github.com/Moadm-harness/BE.moadm/internal/domain/subscription"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey"
 	"github.com/Moadm-harness/BE.moadm/internal/usecase"
 )
@@ -22,6 +23,7 @@ var (
 	ErrSubscriptionRequired         = errors.New("subscription required")
 	ErrSubscriptionCheckUnavailable = errors.New("subscription check unavailable")
 	ErrSaaSInfoDisabled             = errors.New("saas info disabled")
+	ErrSubscriptionDisabled         = errors.New("subscription disabled")
 )
 
 const retryAfterSeconds = "5"
@@ -84,6 +86,16 @@ var errorTable = []struct {
 	{ErrSubscriptionRequired, errorSpec{http.StatusForbidden, "SUBSCRIPTION_REQUIRED", "SaaS Info를 쓰려면 허용된 구독이 필요합니다."}},
 	{ErrSubscriptionCheckUnavailable, errorSpec{http.StatusServiceUnavailable, "SUBSCRIPTION_CHECK_UNAVAILABLE", "구독을 확인할 수 없습니다. 잠시 후에 다시 시도하십시오."}},
 	{ErrSaaSInfoDisabled, errorSpec{http.StatusServiceUnavailable, "SAASINFO_DISABLED", "이 서버에서는 SaaS Info를 쓸 수 없습니다."}},
+	{subscription.ErrInvalidInterval, errorSpec{http.StatusBadRequest, "INVALID_INTERVAL", "결제 주기는 month 또는 year여야 합니다."}},
+	{usecase.ErrInvalidPayload, errorSpec{http.StatusBadRequest, "INVALID_PAYLOAD", "webhook 본문이 올바르지 않습니다."}},
+	{usecase.ErrSubscriptionRequired, errorSpec{http.StatusForbidden, "SUBSCRIPTION_REQUIRED", "구독이 필요합니다."}},
+	{subscription.ErrNotFound, errorSpec{http.StatusNotFound, "SUBSCRIPTION_NOT_FOUND", "유효한 구독이 없습니다."}},
+	{subscription.ErrCancellationAlreadyScheduled, errorSpec{http.StatusConflict, "CANCELLATION_ALREADY_SCHEDULED", "구독 취소가 이미 예약되어 있습니다."}},
+	{subscription.ErrNoScheduledCancellation, errorSpec{http.StatusConflict, "NO_SCHEDULED_CANCELLATION", "예약된 구독 취소가 없습니다."}},
+	{subscription.ErrSameInterval, errorSpec{http.StatusConflict, "SAME_INTERVAL", "지금과 같은 결제 주기입니다."}},
+	{subscription.ErrNotChangeable, errorSpec{http.StatusConflict, "SUBSCRIPTION_NOT_CHANGEABLE", "예약된 변경이 있거나 결제가 밀린 구독은 결제 주기를 바꿀 수 없습니다."}},
+	{usecase.ErrPaymentProvider, errorSpec{http.StatusBadGateway, "PAYMENT_PROVIDER_ERROR", "결제 서비스 요청이 실패했습니다. 잠시 후에 다시 시도하십시오."}},
+	{ErrSubscriptionDisabled, errorSpec{http.StatusServiceUnavailable, "SUBSCRIPTION_DISABLED", "이 서버에서는 구독 기능을 쓸 수 없습니다."}},
 }
 
 func lookupError(err error) (errorSpec, bool) {
@@ -97,7 +109,7 @@ func lookupError(err error) (errorSpec, bool) {
 
 // Why: a feature turned off by settings stays off, so a Retry-After would only make clients wait for nothing.
 func settingDisabled(err error) bool {
-	return errors.Is(err, ErrSaaSInfoDisabled) || errors.Is(err, purchase.ErrPaymentDisabled)
+	return errors.Is(err, ErrSaaSInfoDisabled) || errors.Is(err, ErrSubscriptionDisabled) || errors.Is(err, purchase.ErrPaymentDisabled)
 }
 
 func retryAfter(err error) string {
