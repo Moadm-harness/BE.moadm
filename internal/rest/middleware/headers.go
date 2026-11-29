@@ -10,7 +10,7 @@ func SecurityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// NoStore keeps caches from storing responses that hold or describe account keys.
+// NoStore keeps caches from storing responses that hold or describe secrets such as account keys and access tokens.
 func NoStore(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

@@ -69,16 +69,20 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 		requireJWT: middleware.RequireJWT(authUsecase, log),
 		requireKey: middleware.RequireAccountKey(connUsecase, log),
 	}, log)
-	h = middleware.BodyLimit(maxBodyBytes)(h)
 	h = middleware.CORS(cfg.CORSAllowedOrigins)(h)
 	h = middleware.SecurityHeaders(h)
 	h = middleware.Recover(log)(h)
-	return middleware.AccessLog(log)(h)
+	h = middleware.AccessLog(log)(h)
+	// Why: BodyLimit is outermost so MaxBytesReader gets the server's own ResponseWriter, not the access log wrapper.
+	return middleware.BodyLimit(maxBodyBytes)(h)
 }
 
 func (o Options) withDefaults() Options {
 	if o.Survey == nil {
 		panic("app: Options.Survey is required")
+	}
+	if err := o.Survey.Check(); err != nil {
+		panic(fmt.Sprintf("app: invalid survey data: %v", err))
 	}
 	if o.Clock == nil {
 		o.Clock = clock.System{}
