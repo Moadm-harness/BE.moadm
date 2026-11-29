@@ -13,6 +13,7 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/credential"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/httpx"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/mail"
+	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/oauth"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/store"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/subscription"
 )
@@ -47,9 +48,11 @@ func New(cfg config.Config, db *sql.DB, deps Deps) (http.Handler, error) {
 		return nil, err
 	}
 	credSvc := credential.NewService(store.NewCredentials(db), secretCipher, deps.Providers, now, log)
+	oauthSvc := oauth.NewService(store.NewOAuth(db), cfg.PublicBaseURL, cfg.FEBaseURL, now, log)
 
 	mux := http.NewServeMux()
 	auth.NewHandler(authSvc).Register(mux)
 	credential.NewHandler(credSvc).Register(mux, requireUser)
+	oauth.NewHandler(oauthSvc).Register(mux, requireUser)
 	return httpx.CORS(httpx.Origin(cfg.FEBaseURL), httpx.LimitBody(mux, httpx.MaxBodyBytes)), nil
 }
