@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	mailer "github.com/Moadm-harness/BE.moadm/internal/safeinfra/mail"
+	mailer "github.com/Moadm-harness/BE.moadm/internal/platform/mail"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/token"
 )
 
