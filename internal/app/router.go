@@ -15,9 +15,10 @@ type routes struct {
 	kits       *rest.KitHandler
 	connection *rest.ConnectionHandler
 	remote     *rest.RemoteHandler
-	mcp        http.Handler
+	vaultMCP   http.Handler
 	requireJWT func(http.Handler) http.Handler
 	requireKey func(http.Handler) http.Handler
+	mcp        http.Handler
 }
 
 func newRouter(rt routes, log *slog.Logger) http.Handler {
@@ -40,12 +41,32 @@ func newRouter(rt routes, log *slog.Logger) http.Handler {
 	mux.Handle("POST /v1/account/key", secretJWT(rt.connection.RotateKey))
 	mux.Handle("DELETE /v1/account/key", jwt(rt.connection.RevokeKey))
 	mux.Handle("GET /v1/remote/kits/{kitId}", middleware.NoStore(rt.requireKey(http.HandlerFunc(rt.remote.Get))))
-	mux.Handle("POST /mcp", middleware.NoStore(rt.requireKey(rt.mcp)))
+	mcp := mcpRoute(rt.mcp, rt.requireKey, log)
+	mux.Handle("POST /mcp", mcp)
+	mux.Handle("GET /mcp", mcp)
+	mux.Handle("POST /vault/mcp", middleware.NoStore(rt.requireKey(rt.vaultMCP)))
 	return jsonFallback(mux, log)
 }
 
 func healthz(w http.ResponseWriter, _ *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// Why: a declared oversized body is rejected before auth so it never triggers a Paddle call.
+func mcpRoute(h http.Handler, requireKey func(http.Handler) http.Handler, log *slog.Logger) http.Handler {
+	if h == nil {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			httpx.RespondError(w, r, log, httpx.ErrSaaSInfoDisabled)
+		})
+	}
+	guarded := middleware.NoStore(requireKey(h))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength > maxBodyBytes {
+			httpx.RespondError(w, r, log, httpx.ErrPayloadTooLarge)
+			return
+		}
+		guarded.ServeHTTP(w, r)
+	})
 }
 
 // Why: a "/" catch-all would turn every 405 into 404, so the mux's own 404/405 answer is rewritten as JSON instead.

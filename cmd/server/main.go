@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -15,6 +16,9 @@ import (
 
 	"github.com/Moadm-harness/BE.moadm/internal/app"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey/catalog"
+	"github.com/Moadm-harness/BE.moadm/internal/saasinfo"
+	"github.com/Moadm-harness/BE.moadm/internal/saasinfo/seed"
+	"github.com/Moadm-harness/BE.moadm/internal/saasinfo/wire"
 )
 
 const shutdownTimeout = 15 * time.Second
@@ -43,6 +47,13 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	// Why: the seed is validated before the database is opened, so a bad seed never touches the DB.
+	var providers []saasinfo.Provider
+	if cfg.SaaSInfoEnabled() {
+		if providers, err = seed.Load(seed.FS, time.Now()); err != nil {
+			return fmt.Errorf("load saas info seed: %w", err)
+		}
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -61,6 +72,10 @@ func run(logger *slog.Logger) error {
 			logger.Error("close database", "error", err)
 		}
 	}()
+
+	if err := mountSaaSInfo(ctx, cfg, db, providers, logger, &opts); err != nil {
+		return err
+	}
 
 	srv := &http.Server{
 		Addr:              ":" + strconv.Itoa(cfg.Port),
@@ -90,5 +105,28 @@ func run(logger *slog.Logger) error {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("shutdown http: %w", err)
 	}
+	return nil
+}
+
+func mountSaaSInfo(ctx context.Context, cfg app.Config, db *sql.DB, providers []saasinfo.Provider, logger *slog.Logger, opts *app.Options) error {
+	if !cfg.SaaSInfoEnabled() {
+		logger.Info("saas info disabled; /mcp answers 503 until MOADM_PADDLE_API_KEY is set")
+		return nil
+	}
+	if cfg.PaddleBaseURL != "" && cfg.PaddleEnv == app.PaddleEnvProduction {
+		logger.Warn("MOADM_PADDLE_BASE_URL overrides the production Paddle API")
+	}
+	h, err := wire.NewMCPHandler(ctx, db, wire.Config{
+		PaddleAPIKey:    cfg.PaddleAPIKey,
+		PaddleBaseURL:   cfg.PaddleAPIBaseURL(),
+		AllowedPriceIDs: cfg.PaddleAllowedPriceIDs,
+		Providers:       providers,
+		Logger:          logger,
+	})
+	if err != nil {
+		return err
+	}
+	opts.MCP = h
+	logger.Info("saas info enabled", "providers", len(providers), "config", cfg)
 	return nil
 }

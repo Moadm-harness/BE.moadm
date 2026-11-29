@@ -64,7 +64,7 @@ func New(c Config) http.Handler {
 		Stateless:           true,
 		JSONResponse:        true,
 		MaxRequestBodyBytes: maxBodyBytes,
-		// [Assumption] /mcp sits behind the account-key check, which a DNS-rebinding page cannot pass;
+		// Why: /vault/mcp sits behind the account-key check, which a DNS-rebinding page cannot pass;
 		// without this a same-host reverse proxy would get 403 for every request.
 		DisableLocalhostProtection: true,
 	})

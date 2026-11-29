@@ -1,0 +1,146 @@
+{
+  "id": "ncloud",
+  "name": "Naver Cloud Platform",
+  "category": "iaas",
+  "summary": "네이버클라우드가 운영하는 국내 퍼블릭 클라우드입니다. Server·VPC·Object Storage·Kubernetes Service 같은 인프라와 CLOVA Studio 등 AI 서비스를 제공하며, 한국·미국·싱가포르·일본·독일 리전을 운영합니다.",
+  "website": "https://www.ncloud.com",
+  "pricing_summary": "초기 구축 비용 없는 사용량 기반 종량제이며 매월 1일부터 말일까지의 사용량을 다음 달에 청구합니다. 원화 외 글로벌 통화, 신용카드·계좌이체·선불 코인 등으로 결제할 수 있습니다. 유료 서비스는 사용하지 않아도 생성 시점부터 과금되므로 직접 반납해야 합니다.",
+  "free_tier": "신규 가입 시 결제 수단 등록 후 10만 원 할인 크레딧(유효기간 3개월) 제공. 거주지가 한국인 경우 Micro Server 1대를 1년간 무료로 사용 가능(기간 후 미반납 시 자동 과금). VPC 3개(리전 기준)와 Auto Scaling·ACG는 무료. 제휴 교육기관 재학생·교직원은 그린루키 크레딧 20만 원 추가.",
+  "pricing_as_of": "2026-11-29",
+  "pricing_source_url": "https://www.ncloud.com/charge/price",
+  "korea_region": "있음 (한국 리전)",
+  "pros": [
+    "한글 콘솔과 한글 공식 문서로 초기 설정과 트러블슈팅이 쉬움",
+    "서버 생성 화면이 VPC·Subnet·공인 IP 설정을 단계별로 안내해 직관적",
+    "원화 확정 청구와 세금계산서 발행으로 환율 리스크 없이 비용 예측 가능",
+    "국내 사용자 대상 서비스에서 낮은 지연 시간과 한글 고객 지원",
+    "Object Storage가 S3 API와 호환되어 기존 S3 도구를 그대로 사용"
+  ],
+  "cons": [
+    "스펙 대비 서버 비용이 비싸 사이드 프로젝트는 크레딧 지원 없이 부담",
+    "AWS 같은 상시 무료 티어가 없음",
+    "VPC·Subnet 네트워크 설정이 처음 쓰는 사용자에게 어렵다는 평가",
+    "SDK와 라이브러리가 부족하고 문서가 API 요청 위주",
+    "2026년 2월 블록 스토리지 장애로 일부 VM이 약 5시간 불안정"
+  ],
+  "features": [
+    "Server·SSD Server·GPU Server·Bare Metal Server",
+    "VPC·Subnet·ACG·NACL 기반 네트워크 구성",
+    "Object Storage와 Global CDN",
+    "Ncloud Kubernetes Service(NKS)와 Auto Scaling",
+    "CLOVA Studio 등 하이퍼스케일 AI 서비스",
+    "한국·미국·싱가포르·일본·독일 리전"
+  ],
+  "reviews": [
+    {
+      "source_type": "community_kr",
+      "source_name": "네이버 블로그 달팁",
+      "url": "https://blog.naver.com/windydh/224468041882",
+      "title": "네이버 클라우드 vs AWS 요금 비교: 소규모 웹 서버 실측과 NCP 선택 이유 (내돈내산)",
+      "excerpt": "Java 21·Spring Boot 서비스를 2 vCPU·4GB 서버로 운영하며 NCP를 고른 이유를 정리한 글. 공인 IP 월 4,000원 고정, 원화 청구와 세금계산서로 환율 리스크가 없고, 국내 사용자 대상의 낮은 지연과 한글 콘솔·고객 지원이 1인 운영자에게 유리하다고 함.",
+      "sentiment": "positive",
+      "topics": ["pricing", "billing", "latency", "support"],
+      "published_at": "2026-11-07",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "네이버 블로그 제로비티",
+      "url": "https://blog.naver.com/zerobity/224281167805",
+      "title": "클라우드 서버 추천, 4사 비용 및 성능 비교",
+      "excerpt": "서울 리전 2 vCPU·2GB 기준으로 4사를 비교하니 NCP가 월 5만 원대로 표면 가격은 가장 높았다는 글. 다만 국내 트래픽 부담이 적고 지연 시간이 짧아 국내 대상 대용량 콘텐츠 서비스는 최종 청구액이 더 낮을 수 있다고 정리함.",
+      "sentiment": "mixed",
+      "topics": ["pricing", "latency", "korea-region"],
+      "published_at": "2026-05-11",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "GeekNews",
+      "url": "https://news.hada.io/topic?id=34125",
+      "title": "Show GN: NCP External Access 비공식 TS·Go 인증 라이브러리를 만들었습니다",
+      "excerpt": "공식 Signing Helper에서 구형 Go 런타임 관련 취약점 경고가 나와, NCP External Access의 X.509 인증 서명과 임시 인증정보 발급을 직접 구현한 비공식 TypeScript·Go 라이브러리를 공개했다는 글.",
+      "sentiment": "negative",
+      "topics": ["security", "dx"],
+      "published_at": "2026-09-22",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory SaevOps",
+      "url": "https://shyen.tistory.com/115",
+      "title": "[NKS] 쿠버네티스 1.24에서 1.35로 통마이그레이션 (feat. Velero)",
+      "excerpt": "NKS 클러스터를 1.24에서 1.35로 옮기며 Velero로 통째 이관한 기록. Object Storage가 S3 API와 호환되어 AWS 플러그인에 주소만 바꿔 쓸 수 있었지만, 서브 계정에 Object Storage 권한이 없어 403 오류가 나는 등 여러 오류를 해결해야 했다고 함.",
+      "sentiment": "mixed",
+      "topics": ["kubernetes", "migration", "storage"],
+      "published_at": "2026-05-21",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory AI투웨이코더",
+      "url": "https://hyunolike.tistory.com/39",
+      "title": "[프로젝트] \"AWS가 이렇게 쉬웠어?\" 네이버 클라우드 경험자가 말하는 AWS EC2 배포 자동화 구축기",
+      "excerpt": "NCP로 먼저 배포한 뒤 AWS EC2를 써 보니 한글을 지원하는 NCP가 더 쉬울 거라는 예상과 달리 AWS가 훨씬 쉬웠다는 글. NCP는 학습 곡선이 중간이고 설정 복잡도가 높으며 서버 생성에 여러 단계가 필요하다고 비교함.",
+      "sentiment": "negative",
+      "topics": ["dx", "deployment", "networking"],
+      "published_at": "2026-02-16",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory Arc",
+      "url": "https://seoarc.tistory.com/131",
+      "title": "[NCP] Naver Cloud Platform 사용 후기",
+      "excerpt": "크레딧으로 VPC·서버 3대·Object Storage·Global CDN을 구성한 후기. 콘솔 UI가 직관적이라 문서 없이도 대부분 설정할 수 있었고 스토리지와 CDN 연동이 쉬웠지만, 문서가 API 요청 위주라 Spring용 라이브러리나 SDK가 더 필요하다고 함.",
+      "sentiment": "mixed",
+      "topics": ["ui", "docs", "storage"],
+      "published_at": "2026-01-07",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory siio's blog",
+      "url": "https://545aa7.tistory.com/119",
+      "title": "[스위프 웹 11기]NCP 활용 프로젝트 소개 - 써봄",
+      "excerpt": "한글 문서와 직관적인 콘솔 덕분에 설정이 수월했고 한 달 넘게 다운타임 없이 운영했다는 후기. 다만 Micro 서버는 Jenkins·Docker를 올리기에 작고 Standard 서버는 월 6~8만 원이라 사이드 프로젝트에 부담이며, CLOVA Studio는 토큰 제한과 2초 이상 응답이 아쉽다고 함.",
+      "sentiment": "mixed",
+      "topics": ["pricing", "docs", "ai", "reliability"],
+      "published_at": "2025-12-16",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory 김코딩",
+      "url": "https://ddokyun.tistory.com/75",
+      "title": "Naver Green Developer 후기 - FINSight",
+      "excerpt": "한글 공식 문서와 아키텍처 예시, CLOVA Studio 프롬프트 템플릿은 장점이지만, 스펙 대비 서버 비용이 비싸 지원 없이는 쓰기 어렵고 프리티어가 없다는 후기. 콘솔 접속 화면이 작고 Certificate Manager가 로드밸런서와 함께 써야 하는 제약도 지적함.",
+      "sentiment": "mixed",
+      "topics": ["pricing", "free-tier", "docs", "ui"],
+      "published_at": "2025-12-01",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory Hazel's develog",
+      "url": "https://flowersayo.tistory.com/171",
+      "title": "[NCloud] 웹사이트 배포 후기 ( Server, VPC, Subnet, IP 할당 )",
+      "excerpt": "Server와 VPC로 데모 사이트를 배포한 후기. 서버 생성 화면이 필요한 자원을 단계별로 안내해 응집도 높고 사용자 친화적이었지만, 네트워크 비전문가에게는 VPC 생성 후 Subnet IP 지정 과정이 난해하다고 함.",
+      "sentiment": "mixed",
+      "topics": ["ui", "networking", "deployment"],
+      "published_at": "2025-11-28",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory 공부",
+      "url": "https://dradnats1012.tistory.com/15",
+      "title": "네이버 클라우드 시작해보기",
+      "excerpt": "신규 가입 10만 크레딧으로 서버 2대와 로드밸런서를 만들어 실습한 글. 처음 쓰는 네이버 클라우드였지만 다른 클라우드와 크게 다르지 않아 실습이 30분 만에 끝났다고 함.",
+      "sentiment": "positive",
+      "topics": ["free-tier", "deployment", "networking"],
+      "published_at": "2026-06-22",
+      "verified_at": "2026-11-29"
+    }
+  ]
+}

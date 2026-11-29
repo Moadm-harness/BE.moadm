@@ -25,10 +25,10 @@ func TestRule_CORS_MCPExcluded(t *testing.T) {
 		headers map[string]string
 		grant   bool
 	}{
-		{"preflight", http.MethodOptions, "/mcp", preflight, false},
-		{"actual_post", http.MethodPost, "/mcp", nil, false},
-		// Only the exact /mcp path is excluded; a longer path keeps the normal CORS grant.
-		{"mcpfoo_not_excluded", http.MethodPost, "/mcpfoo", nil, true},
+		{"preflight", http.MethodOptions, "/vault/mcp", preflight, false},
+		{"actual_post", http.MethodPost, "/vault/mcp", nil, false},
+		// Only the exact /vault/mcp path is excluded; a longer path keeps the normal CORS grant.
+		{"mcpfoo_not_excluded", http.MethodPost, "/vault/mcpfoo", nil, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

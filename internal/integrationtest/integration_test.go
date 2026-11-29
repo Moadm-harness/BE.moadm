@@ -319,7 +319,7 @@ func TestEC16_RedirectNotFollowed(t *testing.T) {
 	target := httptest.NewServer(other.wrap(http.NotFoundHandler()))
 	defer target.Close()
 	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, target.URL+"/mcp", http.StatusTemporaryRedirect)
+		http.Redirect(w, r, target.URL+"/vault/mcp", http.StatusTemporaryRedirect)
 	}))
 	defer redirect.Close()
 

@@ -174,7 +174,7 @@ func TestAC15_Do_Success_OneLineNoValue(t *testing.T) {
 	}
 }
 
-// Business rule ([Assumption]): if the access record cannot be written, the value is not exposed.
+// Business rule: if the access record cannot be written, the value is not exposed.
 func TestAC15_Do_AuditFails_ValueNotEmitted(t *testing.T) {
 	t.Run("exposes value", func(t *testing.T) {
 		e := newEnv(t, prompt.Answer{Password: testPW})

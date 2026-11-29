@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	endpointPath  = "/mcp"
+	endpointPath  = "/vault/mcp"
 	dialTimeout   = 10 * time.Second
 	tlsTimeout    = 10 * time.Second
 	headerTimeout = 30 * time.Second

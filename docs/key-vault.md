@@ -4,7 +4,7 @@
 AI 도구는 사용자가 PC의 창에 비밀번호를 입력할 때만 원문을 받습니다. Moadm 서버는 사용자가 허용한 키만 요청마다 받고, 저장하지 않습니다.
 
 ```
-AI 도구 ──stdio──> moadm-vault mcp (PC) ──HTTPS + Bearer 계정의 키──> Moadm 서버 POST /mcp
+AI 도구 ──stdio──> moadm-vault mcp (PC) ──HTTPS + Bearer 계정의 키──> Moadm 서버 POST /vault/mcp
                         │                                              │
                  암호화 파일 (PC)                                키는 메모리에서만 사용
 ```
@@ -131,7 +131,7 @@ AI 도구의 MCP 설정에 `moadm-vault mcp`를 stdio 서버로 넣습니다.
 - `result`: `ok`, `ok:remote_allow_cleared`, `denied:wrong_password`, `denied:canceled`, `denied:timeout`, `denied:unavailable`, `error:not_found`, `error:account_tampered`, `error`
 - 접근 기록을 쓸 수 없으면 원문 조회(`get`, `vault_get_secret`)와 서버 전송(`remote_send`)을 거부합니다.
 
-## 서버 쪽 (`POST /mcp`)
+## 서버 쪽 (`POST /vault/mcp`)
 
 - 인증: `Authorization: Bearer <계정의 키>`. 없거나 틀리면 401 `INVALID_ACCOUNT_KEY`입니다.
 - 키 전달: `tools/call`의 `params._meta["moadm/secrets"]` = `{이름: 값}`. 서버는 도구가 선언한 이름의 1~8192바이트 문자열만 도구에 넘기고 나머지는 버립니다. 값은 디스크, DB, 로그에 쓰지 않습니다.
