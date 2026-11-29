@@ -1,9 +1,8 @@
-# SQLite 데이터 파일
+secret/
+data/
+.env
 *.db
 *.db-wal
 *.db-shm
 *.db-journal
-
-# 빌드 산출물
-/bin/
 *.exe

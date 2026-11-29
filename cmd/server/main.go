@@ -8,103 +8,87 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
-	"github.com/Moadm-harness/BE.moadm/internal/config"
-	"github.com/Moadm-harness/BE.moadm/internal/db"
-	"github.com/Moadm-harness/BE.moadm/internal/mailer"
-	"github.com/Moadm-harness/BE.moadm/internal/paddle"
+	"github.com/Moadm-harness/BE.moadm/internal/app"
+	"github.com/Moadm-harness/BE.moadm/internal/domain/survey/catalog"
 )
 
-const (
-	readHeaderTimeout = 5 * time.Second
-	readTimeout       = 10 * time.Second
-	writeTimeout      = 20 * time.Second
-	idleTimeout       = 60 * time.Second
-	shutdownTimeout   = 10 * time.Second
-)
+const shutdownTimeout = 15 * time.Second
 
 func main() {
-	if err := run(); err != nil {
-		slog.Error("server stopped", "err", err)
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if err := run(logger); err != nil {
+		logger.Error("server stopped", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
-	cfg, err := config.Load(os.Getenv)
+func run(logger *slog.Logger) error {
+	fileEnv, err := app.ReadEnvFile(filepath.Join("secret", ".env"))
 	if err != nil {
-		return fmt.Errorf("load config: %w", err)
+		return err
+	}
+	cfg, err := app.LoadConfig(app.EnvLookup(fileEnv))
+	if err != nil {
+		return err
+	}
+	if cfg.PlainHTTPOutsideLocalhost() {
+		logger.Warn("MOADM_PUBLIC_BASE_URL uses plain http for a non-localhost host; connection commands will send account keys unencrypted")
+	}
+	s, err := catalog.Load()
+	if err != nil {
+		return err
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	database, err := db.Open(cfg.DatabasePath)
+	opts := app.Options{
+		Survey:       s,
+		Logger:       logger,
+		MigrationsFS: app.EmbeddedMigrations(),
+	}
+	db, err := app.OpenDatabase(ctx, cfg.DBPath, opts.MigrationsFS)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = database.Close() }()
-	if err := database.Migrate(ctx); err != nil {
-		return fmt.Errorf("migrate database: %w", err)
-	}
-
-	gateway, err := paddle.NewGateway(cfg.PaddleAPIKey, cfg.PaddleAPIBaseURL)
-	if err != nil {
-		return err
-	}
+	defer func() {
+		if err := db.Close(); err != nil {
+			logger.Error("close database", "error", err)
+		}
+	}()
 
 	srv := &http.Server{
-		Addr: ":" + cfg.Port,
-		Handler: newHandler(deps{
-			Config:  cfg,
-			DB:      database,
-			Now:     time.Now,
-			Mailer:  newMailer(cfg),
-			Gateway: gateway,
-		}),
-		ReadHeaderTimeout: readHeaderTimeout,
-		ReadTimeout:       readTimeout,
-		WriteTimeout:      writeTimeout,
-		IdleTimeout:       idleTimeout,
+		Addr:              ":" + strconv.Itoa(cfg.Port),
+		Handler:           app.NewHandler(cfg, db, opts),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 	}
-	return serve(ctx, srv)
-}
-
-func newMailer(cfg *config.Config) mailer.Mailer {
-	if cfg.Mailer == "log" {
-		slog.Warn("MAILER=log writes magic links to the server log; use it for local development only")
-		return mailer.NewLogMailer(slog.Default())
-	}
-	return mailer.NewSMTPMailer(mailer.SMTPConfig{
-		Host:     cfg.SMTPHost,
-		Port:     cfg.SMTPPort,
-		User:     cfg.SMTPUser,
-		Password: cfg.SMTPPassword,
-		From:     cfg.MailFrom,
-	})
-}
-
-func serve(ctx context.Context, srv *http.Server) error {
-	errCh := make(chan error, 1)
-	go func() { errCh <- srv.ListenAndServe() }()
-	slog.Info("server listening", "addr", srv.Addr)
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- srv.ListenAndServe() }()
+	logger.Info("server started", "port", cfg.Port)
 
 	select {
-	case err := <-errCh:
+	case err := <-serveErr:
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil
 		}
-		return err
+		return fmt.Errorf("serve http: %w", err)
 	case <-ctx.Done():
 	}
-
-	slog.Info("server shutting down")
+	stop()
+	logger.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("shutdown: %w", err)
+		return fmt.Errorf("shutdown http: %w", err)
 	}
 	return nil
 }
