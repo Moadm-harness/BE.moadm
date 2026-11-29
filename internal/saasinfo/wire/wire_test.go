@@ -19,9 +19,8 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/Moadm-harness/BE.moadm/internal/app"
-	"github.com/Moadm-harness/BE.moadm/internal/auth"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey/catalog"
-	"github.com/Moadm-harness/BE.moadm/internal/paddle/paddletest"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/mail"
 	"github.com/Moadm-harness/BE.moadm/internal/saasinfo"
 	"github.com/Moadm-harness/BE.moadm/internal/saasinfo/wire"
@@ -29,7 +28,8 @@ import (
 
 const (
 	paddleKey      = "pdl_test_key"
-	allowedPrice   = "pri_allowed"
+	monthlyPrice   = "pri_monthly"
+	yearlyPrice    = "pri_yearly"
 	password       = "password-1234"
 	initializeBody = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}`
 	toolsListBody  = `{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`
@@ -39,8 +39,6 @@ type stack struct {
 	t      *testing.T
 	url    string
 	db     *sql.DB
-	fake   *paddletest.Fake
-	subs   *auth.SQLiteSubscriptionStore
 	mailer *captureMailer
 	emails int
 }
@@ -73,9 +71,6 @@ func newStack(t *testing.T) *stack {
 	t.Helper()
 	ctx := context.Background()
 	logger := slog.New(slog.DiscardHandler)
-	fake, paddleSrv := paddletest.NewServer(paddleKey)
-	t.Cleanup(paddleSrv.Close)
-
 	db, err := app.OpenDatabase(ctx, filepath.Join(t.TempDir(), "moadm.db"), app.EmbeddedMigrations())
 	if err != nil {
 		t.Fatalf("OpenDatabase: %v", err)
@@ -83,12 +78,8 @@ func newStack(t *testing.T) *stack {
 	t.Cleanup(func() { _ = db.Close() })
 
 	mcpHandler, err := wire.NewMCPHandler(ctx, db, wire.Config{
-		PaddleAPIKey:    paddleKey,
-		PaddleBaseURL:   paddleSrv.URL,
-		AllowedPriceIDs: []string{allowedPrice},
-		Providers:       []saasinfo.Provider{{ID: "aws", Name: "AWS", Category: saasinfo.CategoryIaaS}},
-		Logger:          logger,
-		HTTPClient:      paddleSrv.Client(),
+		Providers: []saasinfo.Provider{{ID: "aws", Name: "AWS", Category: saasinfo.CategoryIaaS}},
+		Logger:    logger,
 	})
 	if err != nil {
 		t.Fatalf("NewMCPHandler: %v", err)
@@ -104,12 +95,18 @@ func newStack(t *testing.T) *stack {
 		PublicBaseURL:       "http://kit.test",
 		FEBaseURL:           "http://fe.test",
 		StorageDir:          t.TempDir(),
+		// Why: /mcp is served only when the subscription settings are complete, and it reads the same subscriptions table as the kit APIs.
+		PaddleAPIKey:         paddleKey,
+		PaddleEnv:            app.PaddleEnvSandbox,
+		PaddleWebhookSecret:  strings.Repeat("w", 40),
+		PaddlePriceIDMonthly: monthlyPrice,
+		PaddlePriceIDYearly:  yearlyPrice,
 	}
 	mailer := &captureMailer{}
 	h := app.NewHandler(cfg, db, app.Options{Survey: survey, BcryptCost: bcrypt.MinCost, Logger: logger, MCP: mcpHandler, Mailer: mailer})
 	ts := httptest.NewServer(h)
 	t.Cleanup(ts.Close)
-	return &stack{t: t, url: ts.URL, db: db, fake: fake, subs: auth.NewSQLiteSubscriptionStore(db), mailer: mailer}
+	return &stack{t: t, url: ts.URL, db: db, mailer: mailer}
 }
 
 type result struct {
@@ -179,14 +176,17 @@ func (s *stack) newAccountKey() (accountID, key string) {
 	return created.AccountID, k.AccountKey
 }
 
-func (s *stack) linkedKey(sub, status string) string {
+// subscribedKey returns an account key whose account has a subscriptions row in status, like one a webhook would write.
+func (s *stack) subscribedKey(status string) string {
 	s.t.Helper()
 	id, key := s.newAccountKey()
-	if err := s.subs.Link(context.Background(), id, sub, time.Now()); err != nil {
-		s.t.Fatalf("Link: %v", err)
-	}
-	if status != "" {
-		s.fake.SetSubscription(sub, status, allowedPrice)
+	at := clock.Format(time.Now())
+	_, err := s.db.ExecContext(context.Background(),
+		`INSERT INTO subscriptions (id, account_id, paddle_subscription_id, paddle_customer_id, status, plan_code, price_id, billing_interval, paddle_occurred_at, created_at, updated_at)
+		 VALUES (?, ?, ?, 'ctm_test', ?, 'pro', ?, 'month', ?, ?, ?)`,
+		"sub-row-"+id, id, "sub_"+strings.ReplaceAll(id, "-", ""), status, monthlyPrice, time.Now().UnixMicro(), at, at)
+	if err != nil {
+		s.t.Fatalf("insert subscription: %v", err)
 	}
 	return key
 }
@@ -202,7 +202,7 @@ func errorCode(t *testing.T, resp *result) string {
 
 func TestHTTP_AC01_InitializeAndListTools(t *testing.T) {
 	s := newStack(t)
-	key := s.linkedKey("sub_active", "active")
+	key := s.subscribedKey("active")
 
 	resp := s.call(http.MethodPost, "/mcp", key, strings.NewReader(initializeBody))
 	if resp.StatusCode != http.StatusOK {
@@ -236,10 +236,7 @@ func TestHTTP_AC01_InitializeAndListTools(t *testing.T) {
 
 func TestHTTP_AuthAndSubscriptionErrors(t *testing.T) {
 	s := newStack(t)
-	_, unlinked := s.newAccountKey()
-	outage := s.linkedKey("sub_outage", "")
-	s.fake.SetResponseCode("sub_outage", http.StatusInternalServerError)
-	canceled := s.linkedKey("sub_canceled", "canceled")
+	_, noSubscription := s.newAccountKey()
 
 	cases := []struct {
 		name   string
@@ -249,9 +246,9 @@ func TestHTTP_AuthAndSubscriptionErrors(t *testing.T) {
 	}{
 		{"no key", "", http.StatusUnauthorized, "INVALID_ACCOUNT_KEY"},
 		{"unknown key", "mk_" + strings.Repeat("A", 43), http.StatusUnauthorized, "INVALID_ACCOUNT_KEY"},
-		{"unlinked account", unlinked, http.StatusForbidden, "SUBSCRIPTION_REQUIRED"},
-		{"canceled subscription", canceled, http.StatusForbidden, "SUBSCRIPTION_REQUIRED"},
-		{"paddle outage", outage, http.StatusServiceUnavailable, "SUBSCRIPTION_CHECK_UNAVAILABLE"},
+		{"no subscription", noSubscription, http.StatusForbidden, "SUBSCRIPTION_REQUIRED"},
+		{"canceled subscription", s.subscribedKey("canceled"), http.StatusForbidden, "SUBSCRIPTION_REQUIRED"},
+		{"paused subscription", s.subscribedKey("paused"), http.StatusForbidden, "SUBSCRIPTION_REQUIRED"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -264,8 +261,18 @@ func TestHTTP_AuthAndSubscriptionErrors(t *testing.T) {
 			}
 		})
 	}
-	if got := s.fake.Calls("sub_canceled"); got != 1 {
-		t.Errorf("paddle calls for sub_canceled = %d, want 1", got)
+}
+
+// The same account must be allowed by /mcp in every status the kit APIs allow, including past_due.
+func TestHTTP_GrantingStatusesAllowed(t *testing.T) {
+	s := newStack(t)
+	for _, status := range []string{"active", "trialing", "past_due"} {
+		t.Run(status, func(t *testing.T) {
+			resp := s.call(http.MethodPost, "/mcp", s.subscribedKey(status), strings.NewReader(initializeBody))
+			if resp.StatusCode != http.StatusOK {
+				t.Errorf("status = %d body %q, want 200", resp.StatusCode, resp.body)
+			}
+		})
 	}
 }
 
@@ -280,18 +287,14 @@ func (u unknownLengthReader) Read(p []byte) (int, error) { return u.r.Read(p) }
 
 func TestHTTP_EC27_BodyLimit(t *testing.T) {
 	s := newStack(t)
-	key := s.linkedKey("sub_active", "active")
+	key := s.subscribedKey("active")
 
 	if resp := s.call(http.MethodPost, "/mcp", key, bytes.NewReader(paddedInitialize(wire.MaxBodyBytes))); resp.StatusCode != http.StatusOK {
 		t.Errorf("exactly 64KB status = %d, want 200", resp.StatusCode)
 	}
-	before := s.fake.TotalCalls()
 	over := s.call(http.MethodPost, "/mcp", key, bytes.NewReader(paddedInitialize(wire.MaxBodyBytes+1)))
 	if over.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Errorf("64KB+1 status = %d, want 413", over.StatusCode)
-	}
-	if got := s.fake.TotalCalls(); got != before {
-		t.Errorf("paddle calls grew from %d to %d for an oversized body", before, got)
 	}
 	chunked := s.call(http.MethodPost, "/mcp", key, unknownLengthReader{bytes.NewReader(paddedInitialize(2 * wire.MaxBodyBytes))})
 	if chunked.StatusCode < 400 || chunked.StatusCode >= 500 {
@@ -301,7 +304,7 @@ func TestHTTP_EC27_BodyLimit(t *testing.T) {
 
 func TestHTTP_EC36_GetMCPNotAllowed(t *testing.T) {
 	s := newStack(t)
-	key := s.linkedKey("sub_active", "active")
+	key := s.subscribedKey("active")
 	if got := s.call(http.MethodGet, "/mcp", key, nil).StatusCode; got != http.StatusMethodNotAllowed {
 		t.Errorf("GET /mcp with valid key = %d, want 405", got)
 	}
@@ -315,8 +318,25 @@ func TestHTTP_V1RoutesStillServed(t *testing.T) {
 	if got := s.call(http.MethodGet, "/healthz", "", nil).StatusCode; got != http.StatusOK {
 		t.Errorf("GET /healthz = %d, want 200", got)
 	}
-	_, key := s.newAccountKey()
+	key := s.subscribedKey("active")
 	if got := s.call(http.MethodGet, "/v1/remote/kits/00000000-0000-4000-8000-000000000000", key, nil).StatusCode; got != http.StatusNotFound {
 		t.Errorf("GET /v1/remote/kits/unknown = %d, want 404", got)
+	}
+}
+
+// One account must get the same verdict from /mcp and from the kit APIs, since both read the subscriptions table.
+func TestHTTP_SameVerdictAsKitAPI(t *testing.T) {
+	s := newStack(t)
+	cases := map[string]bool{"active": true, "trialing": true, "past_due": true, "paused": false, "canceled": false}
+	for status, allowed := range cases {
+		t.Run(status, func(t *testing.T) {
+			key := s.subscribedKey(status)
+			mcpOK := s.call(http.MethodPost, "/mcp", key, strings.NewReader(initializeBody)).StatusCode == http.StatusOK
+			// A missing kit answers 404 once the subscription check passes, and 403 before that.
+			kitOK := s.call(http.MethodGet, "/v1/remote/kits/00000000-0000-4000-8000-000000000000", key, nil).StatusCode == http.StatusNotFound
+			if mcpOK != allowed || kitOK != allowed {
+				t.Errorf("%s: /mcp allowed = %v, kit API allowed = %v, want both %v", status, mcpOK, kitOK, allowed)
+			}
+		})
 	}
 }

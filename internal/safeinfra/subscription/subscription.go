@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/Moadm-harness/BE.moadm/internal/auth"
-	"github.com/Moadm-harness/BE.moadm/internal/paddle"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 )
 
 // ErrUnavailable means Paddle could not be reached and no recent verdict is cached.

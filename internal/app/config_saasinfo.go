@@ -7,14 +7,14 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/Moadm-harness/BE.moadm/internal/paddle"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 )
 
 const (
-	envPaddleKeyName         = "MOADM_PADDLE_API_KEY"
-	envPaddleEnv             = "MOADM_PADDLE_ENV"
-	envPaddleBaseURL         = "MOADM_PADDLE_BASE_URL"
-	envPaddleAllowedPriceIDs = "MOADM_PADDLE_ALLOWED_PRICE_IDS"
+	envPaddleKeyName          = "MOADM_PADDLE_API_KEY"
+	envPaddleEnv              = "MOADM_PADDLE_ENV"
+	envPaddleBaseURL          = "MOADM_PADDLE_BASE_URL"
+	envRemovedAllowedPriceIDs = "MOADM_PADDLE_ALLOWED_PRICE_IDS"
 
 	PaddleEnvSandbox    = "sandbox"
 	PaddleEnvProduction = "production"
@@ -27,27 +27,23 @@ func loadPaddle(get func(string) string, cfg *Config) []error {
 		cfg.PaddleEnv = PaddleEnvSandbox
 	}
 	cfg.PaddleBaseURL = get(envPaddleBaseURL)
-	for _, id := range strings.Split(get(envPaddleAllowedPriceIDs), ",") {
-		if id = strings.TrimSpace(id); id != "" {
-			cfg.PaddleAllowedPriceIDs = append(cfg.PaddleAllowedPriceIDs, id)
-		}
+	// Why: dropping the variable silently would turn /mcp off for a deployment that upgrades without the new price IDs.
+	if get(envRemovedAllowedPriceIDs) != "" {
+		cfg.IgnoredSettings = append(cfg.IgnoredSettings, envRemovedAllowedPriceIDs)
 	}
-	if !cfg.SaaSInfoEnabled() {
+	if cfg.PaddleAPIKey == "" {
 		return nil
 	}
-	var problems []error
-	if len(cfg.PaddleAllowedPriceIDs) == 0 {
-		problems = append(problems, fmt.Errorf("%s needs at least one price id when %s is set", envPaddleAllowedPriceIDs, envPaddleKeyName))
-	}
 	if _, err := cfg.paddleBaseURL(); err != nil {
-		problems = append(problems, err)
+		return []error{err}
 	}
-	return problems
+	return nil
 }
 
-// SaaSInfoEnabled reports whether /mcp is served. Without a Paddle API key it answers 503 SAASINFO_DISABLED.
+// SaaSInfoEnabled reports whether /mcp is served. It follows SubscriptionEnabled because /mcp uses the same
+// subscription table as the kit APIs; without it /mcp answers 503 SAASINFO_DISABLED.
 func (c Config) SaaSInfoEnabled() bool {
-	return c.PaddleAPIKey != ""
+	return c.SubscriptionEnabled()
 }
 
 // PaddleAPIBaseURL returns the Paddle API base URL for PaddleEnv, or the validated override.
@@ -96,6 +92,5 @@ func (c Config) LogValue() slog.Value {
 		slog.Bool("saasinfo_enabled", c.SaaSInfoEnabled()),
 		slog.String("paddle_env", c.PaddleEnv),
 		slog.String("paddle_host", host),
-		slog.Int("paddle_allowed_price_ids", len(c.PaddleAllowedPriceIDs)),
 	)
 }

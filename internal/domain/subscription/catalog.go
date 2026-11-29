@@ -40,7 +40,7 @@ func (c Catalog) Plans() []Plan {
 	if c.yearlyPriceID != "" {
 		prices = append(prices, Price{Interval: IntervalYear, PaddlePriceID: c.yearlyPriceID})
 	}
-	return []Plan{{Code: PlanPro, Name: planProName, Products: []string{ProductAIKit}, Prices: prices}}
+	return []Plan{{Code: PlanPro, Name: planProName, Products: []string{ProductAIKit, ProductSaaSInfo}, Prices: prices}}
 }
 
 // Products returns the product codes of planCode. An unknown plan has none.

@@ -31,14 +31,17 @@ type fakeSubscriptions struct {
 	stored  subscription.Subscription
 	result  subscription.Result
 	applied int
+	lastObs subscription.Observation
+	version int64
 }
 
 func (f *fakeSubscriptions) ApplyEvent(context.Context, subscription.Event, int64, subscription.Candidate, subscription.DecideFunc) (subscription.Result, error) {
 	return subscription.ResultIgnored, nil
 }
 
-func (f *fakeSubscriptions) ApplyObservation(context.Context, subscription.Observation, int64, subscription.Candidate, subscription.DecideFunc) (subscription.Result, error) {
+func (f *fakeSubscriptions) ApplyObservation(_ context.Context, obs subscription.Observation, version int64, _ subscription.Candidate, _ subscription.DecideFunc) (subscription.Result, error) {
 	f.applied++
+	f.lastObs, f.version = obs, version
 	return f.result, nil
 }
 
@@ -61,6 +64,11 @@ type fakePaddle struct {
 	calls []string
 	snap  paddle.Snapshot
 	err   error
+}
+
+func (g *fakePaddle) GetSubscription(_ context.Context, id string) (paddle.Snapshot, error) {
+	g.calls = append(g.calls, "get "+id)
+	return g.snap, g.err
 }
 
 func (g *fakePaddle) CancelAtPeriodEnd(_ context.Context, id string) (paddle.Snapshot, error) {
@@ -187,6 +195,63 @@ func TestSubEC16_Operations_ProviderFailureIsPaymentProvider(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestBackfill_OverridesAccountAndUsesPaddleUpdatedAtAsVersion(t *testing.T) {
+	updated := subStart.Add(time.Hour)
+	snap := snapshotOf("sub_1", nil, updated)
+	snap.AccountID = "custom-data-account"
+	subs := &fakeSubscriptions{result: subscription.ResultProcessed, stored: *validSub(subscription.StatusActive, "")}
+	gw := &fakePaddle{snap: snap}
+
+	got, err := newSubscriptionUsecase(subs, gw).Backfill(context.Background(), "acc-1", "sub_1")
+	if err != nil {
+		t.Fatalf("Backfill: %v", err)
+	}
+	if got != subscription.ResultProcessed {
+		t.Errorf("result = %q, want processed", got)
+	}
+	if !slices.Equal(gw.calls, []string{"get sub_1"}) {
+		t.Errorf("Paddle calls = %v, want one get of sub_1", gw.calls)
+	}
+	if subs.lastObs.AccountID != "acc-1" {
+		t.Errorf("observation account = %q, want the linked account acc-1", subs.lastObs.AccountID)
+	}
+	if subs.version != updated.UnixMicro() {
+		t.Errorf("version = %d, want Paddle updated_at %d", subs.version, updated.UnixMicro())
+	}
+}
+
+func TestBackfill_PaddleFailureOrWrongSubscriptionAppliesNothing(t *testing.T) {
+	cases := map[string]*fakePaddle{
+		"paddle_error":       {err: errors.New("boom")},
+		"other_subscription": {snap: snapshotOf("sub_other", nil, subStart.Add(time.Hour))},
+		"no_updated_at":      {snap: snapshotOf("sub_1", nil, time.Time{})},
+	}
+	for name, gw := range cases {
+		t.Run(name, func(t *testing.T) {
+			subs := &fakeSubscriptions{result: subscription.ResultProcessed}
+			_, err := newSubscriptionUsecase(subs, gw).Backfill(context.Background(), "acc-1", "sub_1")
+			if !errors.Is(err, usecase.ErrPaymentProvider) {
+				t.Fatalf("error = %v, want ErrPaymentProvider", err)
+			}
+			if subs.applied != 0 {
+				t.Errorf("ApplyObservation calls = %d, want 0", subs.applied)
+			}
+		})
+	}
+}
+
+func TestBackfill_StoredUnderAnotherAccountIsAnError(t *testing.T) {
+	stored := *validSub(subscription.StatusActive, "")
+	stored.AccountID = "acc-other"
+	subs := &fakeSubscriptions{result: subscription.ResultProcessed, stored: stored}
+	gw := &fakePaddle{snap: snapshotOf("sub_1", nil, subStart.Add(time.Hour))}
+
+	_, err := newSubscriptionUsecase(subs, gw).Backfill(context.Background(), "acc-1", "sub_1")
+	if !errors.Is(err, usecase.ErrSubscriptionOwnedByOther) {
+		t.Fatalf("error = %v, want ErrSubscriptionOwnedByOther", err)
 	}
 }
 

@@ -38,10 +38,40 @@ func TestEC23_MCP_DisabledWithoutPaddle(t *testing.T) {
 	expectStatus(t, e.do(http.MethodGet, "/healthz", "", nil), http.StatusOK)
 }
 
-func TestMCP_RequiresAccountKey(t *testing.T) {
+// Why: /mcp is a paid feature, so a mounted handler stays closed unless the subscription settings are complete.
+func TestMCP_ClosedWithoutSubscriptionSettings(t *testing.T) {
 	stub := &stubMCP{}
 	e := withMCP(newEnv(t), stub)
-	acc := e.newAccount()
+	key := e.rotateKey(e.newAccount())
+
+	expectError(t, e.do(http.MethodPost, "/mcp", bearer(key), "{}"), http.StatusServiceUnavailable, "SAASINFO_DISABLED")
+	if n := stub.calls.Load(); n != 0 {
+		t.Errorf("MCP handler called %d times, want 0", n)
+	}
+}
+
+func TestMCP_RequiresSubscription(t *testing.T) {
+	stub := &stubMCP{}
+	e := withMCP(newEnv(t, withSubscription()), stub)
+
+	none := e.rotateKey(e.newAccountWithoutSubscription())
+	expectError(t, e.do(http.MethodPost, "/mcp", bearer(none), "{}"), http.StatusForbidden, "SUBSCRIPTION_REQUIRED")
+	canceled, _ := e.subscribedAccount(storedSub{status: "canceled"})
+	expectError(t, e.do(http.MethodPost, "/mcp", bearer(e.rotateKey(canceled)), "{}"), http.StatusForbidden, "SUBSCRIPTION_REQUIRED")
+	if n := stub.calls.Load(); n != 0 {
+		t.Fatalf("MCP handler called %d times without a valid subscription, want 0", n)
+	}
+
+	for _, status := range []string{"active", "trialing", "past_due"} {
+		acc, _ := e.subscribedAccount(storedSub{status: status})
+		expectStatus(t, e.do(http.MethodPost, "/mcp", bearer(e.rotateKey(acc)), "{}"), http.StatusOK)
+	}
+}
+
+func TestMCP_RequiresAccountKey(t *testing.T) {
+	stub := &stubMCP{}
+	e := withMCP(newEnv(t, withSubscription()), stub)
+	acc, _ := e.subscribedAccount(storedSub{status: "active"})
 
 	expectError(t, e.do(http.MethodPost, "/mcp", "", "{}"), http.StatusUnauthorized, "INVALID_ACCOUNT_KEY")
 	expectError(t, e.do(http.MethodPost, "/mcp", bearer("mk_unknown"), "{}"), http.StatusUnauthorized, "INVALID_ACCOUNT_KEY")

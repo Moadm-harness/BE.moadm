@@ -8,6 +8,9 @@ import (
 // ProductAIKit is the product code of the AI Kit features.
 const ProductAIKit = "ai-kit"
 
+// ProductSaaSInfo is the product code of the SaaS Info MCP (/mcp).
+const ProductSaaSInfo = "saas-info"
+
 // ActionCancel is the scheduled change action that ends the subscription at the period end.
 const ActionCancel = "cancel"
 

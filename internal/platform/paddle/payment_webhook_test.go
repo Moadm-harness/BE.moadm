@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/Moadm-harness/BE.moadm/internal/domain/purchase"
-	"github.com/Moadm-harness/BE.moadm/internal/paddle"
-	"github.com/Moadm-harness/BE.moadm/internal/paddle/paddletest"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle/paddletest"
 )
 
 const webhookSecret = "pdl_ntfset_test_secret_0123456789abcdef"

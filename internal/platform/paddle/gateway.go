@@ -31,6 +31,14 @@ func NewGateway(apiKey, baseURL string) (*Gateway, error) {
 	return &Gateway{client: client}, nil
 }
 
+// GetSubscription reads the current state of the subscription from Paddle.
+func (g *Gateway) GetSubscription(ctx context.Context, subscriptionID string) (Snapshot, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	res, err := g.client.GetSubscription(ctx, &sdk.GetSubscriptionRequest{SubscriptionID: subscriptionID})
+	return fromResponse(res, err)
+}
+
 // CancelAtPeriodEnd schedules the cancellation at the end of the current billing period.
 func (g *Gateway) CancelAtPeriodEnd(ctx context.Context, subscriptionID string) (Snapshot, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)

@@ -28,8 +28,8 @@ func TestSubAC06_Catalog_ProPlanWithBothPrices(t *testing.T) {
 		t.Fatalf("plans = %+v, want one plan", plans)
 	}
 	p := plans[0]
-	if p.Code != "pro" || !reflect.DeepEqual(p.Products, []string{"ai-kit"}) {
-		t.Errorf("plan = %q %v, want pro [ai-kit]", p.Code, p.Products)
+	if p.Code != "pro" || !reflect.DeepEqual(p.Products, []string{"ai-kit", "saas-info"}) {
+		t.Errorf("plan = %q %v, want pro [ai-kit saas-info]", p.Code, p.Products)
 	}
 	prices := map[subscription.Interval]string{}
 	for _, price := range p.Prices {

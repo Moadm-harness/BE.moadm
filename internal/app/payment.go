@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/Moadm-harness/BE.moadm/internal/domain/purchase"
-	"github.com/Moadm-harness/BE.moadm/internal/paddle"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 	"github.com/Moadm-harness/BE.moadm/internal/usecase"
 )
 

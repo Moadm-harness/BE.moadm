@@ -41,6 +41,8 @@ type routes struct {
 
 	subscription *rest.SubscriptionHandler
 	requireAIKit func(http.Handler) http.Handler
+	// Why: /mcp checks its own product, so a plan can later grant one product without the other.
+	requireSaaSInfo func(http.Handler) http.Handler
 }
 
 // Why: the limit lookup is returned apart from the handler so NewHandler can apply it outermost.
@@ -70,7 +72,7 @@ func newRouter(rt routes, log *slog.Logger) (http.Handler, func(*http.Request) i
 	mux.Handle("POST /v1/account/key", secretJWT(rt.connection.RotateKey))
 	mux.Handle("DELETE /v1/account/key", jwt(rt.connection.RevokeKey))
 	mux.Handle("GET /v1/remote/kits/{kitId}", paidKey(rt.remote.Get))
-	mcp := mcpRoute(rt.mcp, rt.requireKey, log)
+	mcp := mcpRoute(rt.mcp, rt.requireKey, rt.requireSaaSInfo, log)
 	mux.Handle("POST /mcp", mcp)
 	mux.Handle("GET /mcp", mcp)
 	mux.Handle("POST /vault/mcp", middleware.NoStore(rt.requireKey(rt.vaultMCP)))
@@ -127,14 +129,14 @@ func webhookRoute(h *rest.WebhookHandler, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(h.Paddle)
 }
 
-// Why: a declared oversized body is rejected before auth so it never triggers a Paddle call.
-func mcpRoute(h http.Handler, requireKey func(http.Handler) http.Handler, log *slog.Logger) http.Handler {
+// Why: a declared oversized body is rejected before auth so it never reaches the account key or subscription lookup.
+func mcpRoute(h http.Handler, requireKey, requireSaaSInfo func(http.Handler) http.Handler, log *slog.Logger) http.Handler {
 	if h == nil {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			httpx.RespondError(w, r, log, httpx.ErrSaaSInfoDisabled)
 		})
 	}
-	guarded := middleware.NoStore(requireKey(h))
+	guarded := middleware.NoStore(requireKey(requireSaaSInfo(h)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.ContentLength > defaultBodyLimit {
 			httpx.RespondError(w, r, log, httpx.ErrPayloadTooLarge)

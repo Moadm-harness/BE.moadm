@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Moadm-harness/BE.moadm/internal/paddle/paddletest"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle/paddletest"
 )
 
 const (

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Moadm-harness/BE.moadm/internal/paddle/paddletest"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle/paddletest"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/app"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/config"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/store"

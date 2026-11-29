@@ -19,7 +19,6 @@ const (
 	envMonthlyPrice  = "MOADM_PADDLE_PRICE_ID_MONTHLY"
 	envYearlyPrice   = "MOADM_PADDLE_PRICE_ID_YEARLY"
 	envPaddleBaseURL = "MOADM_PADDLE_BASE_URL"
-	envAllowedPrices = "MOADM_PADDLE_ALLOWED_PRICE_IDS"
 )
 
 // subscriptionEnv is the dev baseline environment with the subscription feature on. It keeps its own values, so later changes to validEnv do not matter.
@@ -29,7 +28,6 @@ func subscriptionEnv() map[string]string {
 	env[envPaddleHookKey] = "cfg-paddle-hook-valid-22-0123456789abcdef"
 	env[envMonthlyPrice] = "pri_cfg_month_33"
 	env[envYearlyPrice] = "pri_cfg_year_44"
-	env[envAllowedPrices] = "pri_cfg_month_33,pri_cfg_year_44"
 	delete(env, envPaddleBaseURL)
 	return env
 }
@@ -150,7 +148,7 @@ func TestSubEC24_LoadConfig_RejectsInvalidPaddleSettings(t *testing.T) {
 		"price_ids_missing": func(env map[string]string) { delete(env, envMonthlyPrice); delete(env, envYearlyPrice) },
 		"price_ids_blank":   func(env map[string]string) { env[envMonthlyPrice], env[envYearlyPrice] = "   ", " " },
 		"no_paddle_values": func(env map[string]string) {
-			for _, k := range []string{envPaddleKey, envPaddleHookKey, envMonthlyPrice, envYearlyPrice, envAllowedPrices} {
+			for _, k := range []string{envPaddleKey, envPaddleHookKey, envMonthlyPrice, envYearlyPrice} {
 				delete(env, k)
 			}
 		},
