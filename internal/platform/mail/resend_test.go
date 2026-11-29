@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/mail"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -36,7 +37,7 @@ func TestResendSendSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Send: %v", err)
 	}
-	if got.From != `"Moadm" <no-reply@example.com>` {
+	if got.From != `Moadm <no-reply@example.com>` {
 		t.Errorf("from = %q", got.From)
 	}
 	if len(got.To) != 1 || got.To[0] != "user@example.com" {
@@ -44,6 +45,25 @@ func TestResendSendSuccess(t *testing.T) {
 	}
 	if got.Subject != "로그인" || got.Text != "line1\nline2" {
 		t.Errorf("subject/text = %q / %q", got.Subject, got.Text)
+	}
+}
+
+// Why: net/mail encodes a non-ASCII name as RFC 2047, which Resend rejects with 422 (issue #21).
+func TestResendFrom(t *testing.T) {
+	cases := map[string]string{
+		"no-reply@example.com":                "no-reply@example.com",
+		"Moadm <no-reply@example.com>":        "Moadm <no-reply@example.com>",
+		"모아덤 <no-reply@example.com>":          "모아덤 <no-reply@example.com>",
+		`"Moadm, Inc" <no-reply@example.com>`: "Moadm, Inc <no-reply@example.com>",
+	}
+	for in, want := range cases {
+		addr, err := mail.ParseAddress(in)
+		if err != nil {
+			t.Fatalf("parse %q: %v", in, err)
+		}
+		if got := resendFrom(addr); got != want {
+			t.Errorf("resendFrom(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 
