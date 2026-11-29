@@ -23,7 +23,12 @@ const (
 	maxShownKeyLen    = 64
 )
 
-var regionPattern = regexp.MustCompile(`^[a-z]{2}(-[a-z]+)+-\d$`)
+var (
+	regionPattern        = regexp.MustCompile(`^[a-z]{2}(-[a-z]+)+-\d$`)
+	gcpRegionPattern     = regexp.MustCompile(`^[a-z]+-[a-z]+[0-9]+$`)
+	gcpLabelKeyPattern   = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,62}$`)
+	gcpLabelValuePattern = regexp.MustCompile(`^[a-z0-9_-]{0,63}$`)
+)
 
 type toolArgs struct {
 	alias  string
@@ -115,6 +120,16 @@ func checkAWSTag(k, v string) error {
 		return fmt.Errorf("tag key %q must not start with aws: (reserved by AWS)", shownKey(k))
 	case utf8.RuneCountInString(v) > maxAWSTagValueLen:
 		return fmt.Errorf("tag value of key %q must be at most %d characters", shownKey(k), maxAWSTagValueLen)
+	}
+	return nil
+}
+
+func checkGCPLabel(k, v string) error {
+	switch {
+	case !gcpLabelKeyPattern.MatchString(k):
+		return fmt.Errorf("label key %q must start with a lowercase letter and have 1 to 63 lowercase letters, digits, _ or -", shownKey(k))
+	case !gcpLabelValuePattern.MatchString(v):
+		return fmt.Errorf("label value of key %q must have at most 63 lowercase letters, digits, _ or -", shownKey(k))
 	}
 	return nil
 }

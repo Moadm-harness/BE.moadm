@@ -140,26 +140,38 @@ func TestAWSStartTool_AC09(t *testing.T) {
 }
 
 func TestCriticalToolsBlocked_AC10(t *testing.T) {
-	e := newEnv(t)
-	a := e.newActor(t, "a@example.com", "prod")
-	cases := map[string]string{
-		"aws_terminate_ec2_instance": e.aws.ec2[0].ID,
-		"aws_delete_s3_bucket":       e.aws.s3[0].Name,
-		"aws_delete_rds_instance":    e.aws.rds[0].ID,
-		"aws_delete_security_group":  e.aws.groups[0].ID,
-		"aws_stop_ec2_instance":      e.aws.ec2[0].ID,
+	g := newFakeGCP()
+	e := newEnv(t, withGCP(g))
+	a := e.newMixedActor(t, "a@example.com", []string{"prod"}, []string{"gcp-prod"})
+	cases := []struct {
+		tool string
+		args map[string]any
+	}{
+		{"aws_terminate_ec2_instance", toolArgs("prod", "id", e.aws.ec2[0].ID)},
+		{"aws_delete_s3_bucket", toolArgs("prod", "id", e.aws.s3[0].Name)},
+		{"aws_delete_rds_instance", toolArgs("prod", "id", e.aws.rds[0].ID)},
+		{"aws_delete_security_group", toolArgs("prod", "id", e.aws.groups[0].ID)},
+		{"aws_stop_ec2_instance", toolArgs("prod", "id", e.aws.ec2[0].ID)},
+		{"gcp_stop_instance", gcpArgs("gcp-prod", "id", g.instances[0].ID)},
+		{"gcp_delete_instance", gcpArgs("gcp-prod", "id", g.instances[0].ID)},
+		{"gcp_delete_bucket", gcpArgs("gcp-prod", "id", g.buckets[0].ID)},
+		{"gcp_delete_sql_instance", gcpArgs("gcp-prod", "id", g.sql[0].ID)},
+		{"gcp_delete_firewall", gcpArgs("gcp-prod", "id", g.firewalls[0].ID)},
 	}
-	for tool, id := range cases {
-		t.Run(tool, func(t *testing.T) {
-			calls, audits := e.aws.calls(), e.count(t, "audit_logs")
+	if len(cases) != 10 {
+		t.Fatalf("cases = %d, want the 10 critical tools", len(cases))
+	}
+	for _, tc := range cases {
+		t.Run(tc.tool, func(t *testing.T) {
+			awsCalls, gcpCalls, audits := e.aws.calls(), g.calls(), e.count(t, "audit_logs")
 
-			res := callTool(t, a.cs, tool, toolArgs("prod", "id", id))
+			res := callTool(t, a.cs, tc.tool, tc.args)
 
 			expectToolError(t, res, "CRITICAL_OPERATION_BLOCKED")
-			if d := e.aws.calls() - calls; d != 0 {
-				t.Errorf("AWS calls = %d, want 0", d)
+			if d1, d2 := e.aws.calls()-awsCalls, g.calls()-gcpCalls; d1 != 0 || d2 != 0 {
+				t.Errorf("AWS calls = %d, GCP calls = %d; want 0", d1, d2)
 			}
-			expectAudit(t, e, audits, a.browser.userID, tool, "prod", "blocked", "")
+			expectAudit(t, e, audits, a.browser.userID, tc.tool, tc.args["credential_alias"].(string), "blocked", "")
 		})
 	}
 }

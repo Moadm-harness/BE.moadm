@@ -15,6 +15,7 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/app"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/cloud"
 	awsprovider "github.com/Moadm-harness/BE.moadm/internal/safeinfra/cloud/aws"
+	gcpprovider "github.com/Moadm-harness/BE.moadm/internal/safeinfra/cloud/gcp"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/config"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/mail"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/store"
@@ -64,6 +65,7 @@ func serve(getenv func(string) string) error {
 		Clock:        clock,
 		Mailer:       newMailer(cfg, log),
 		Providers:    map[string]cloud.Provider{cloud.ProviderAWS: awsprovider.NewProvider(nil)},
+		GCP:          gcpprovider.NewProvider(nil),
 		Subscription: app.NewSubscription(cfg, db, clock.Now, log),
 	})
 	if err != nil {

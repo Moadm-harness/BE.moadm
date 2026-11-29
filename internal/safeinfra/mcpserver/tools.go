@@ -35,6 +35,11 @@ var (
 	subnetIDPattern = regexp.MustCompile(`^subnet-[0-9a-f]{8,17}$`)
 	rdsIDPattern    = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9-]{0,62}$`)
 	bucketPattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
+
+	gcpInstancePattern = regexp.MustCompile(`^[a-z]+-[a-z]+[0-9]+-[a-z]/[a-z]([-a-z0-9]{0,61}[a-z0-9])?$`)
+	gcpNamePattern     = regexp.MustCompile(`^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$`)
+	gcsBucketPattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$`)
+	gcpSQLPattern      = regexp.MustCompile(`^[a-z][a-z0-9-]{0,97}$`)
 )
 
 var errSessionType = errors.New("mcpserver: the provider session does not match the tool")
@@ -64,6 +69,19 @@ var providers = map[string]providerInfo{
 		tagField:      "tags",
 		tagRuleHelp:   "Keys are 1 to 128 characters and must not start with aws:; values are up to 256 characters.",
 		checkTag:      checkAWSTag,
+	},
+	cloud.ProviderGCP: {
+		label:         "GCP",
+		aliasHelp:     "Alias of a GCP service account key registered in Safe Infra",
+		regionHelp:    "GCP region, for example asia-northeast3",
+		region:        gcpRegionPattern,
+		regionExample: "a GCP region such as asia-northeast3",
+		console:       "the Google Cloud console or gcloud CLI",
+		upstream:      cloud.CodeGCPUpstream,
+		tagField:      "labels",
+		tagRuleHelp: "Keys start with a lowercase letter and have up to 63 lowercase letters, digits, _ and -; " +
+			"values have up to 63 of the same characters.",
+		checkTag: checkGCPLabel,
 	},
 }
 
@@ -103,6 +121,24 @@ var tools = []toolDef{
 	tagTool(cloud.ProviderAWS, "aws_tag_security_group", "security group", "security group ID", sgIDPattern, cloud.Session.TagEC2Resource),
 	startTool(cloud.ProviderAWS, "aws_start_ec2_instance", "EC2 instance", "instance ID", ec2IDPattern, cloud.Session.StartEC2Instance),
 	criticalTool(cloud.ProviderAWS, "aws_stop_ec2_instance", "Stop an EC2 instance", "instance ID", ec2IDPattern),
+
+	listTool(cloud.ProviderGCP, "gcp_list_instances", "Compute Engine instances in every zone of the region", cloud.GCPSession.ListInstances),
+	getTool(cloud.ProviderGCP, "gcp_get_instance", "Compute Engine instance", "{zone}/{name}, for example asia-northeast3-a/web-1", gcpInstancePattern, cloud.GCPSession.GetInstance),
+	listTool(cloud.ProviderGCP, "gcp_list_buckets", "Cloud Storage buckets whose location is the region", cloud.GCPSession.ListBuckets),
+	getTool(cloud.ProviderGCP, "gcp_get_bucket", "Cloud Storage bucket in the region", "bucket name", gcsBucketPattern, cloud.GCPSession.GetBucket),
+	listTool(cloud.ProviderGCP, "gcp_list_sql_instances", "Cloud SQL instances in the region", cloud.GCPSession.ListSQLInstances),
+	getTool(cloud.ProviderGCP, "gcp_get_sql_instance", "Cloud SQL instance in the region", "instance name", gcpSQLPattern, cloud.GCPSession.GetSQLInstance),
+	listTool(cloud.ProviderGCP, "gcp_list_networks", "VPC networks (global: every network, whatever the region)", cloud.GCPSession.ListNetworks),
+	getTool(cloud.ProviderGCP, "gcp_get_network", "VPC network (global)", "network name", gcpNamePattern, cloud.GCPSession.GetNetwork),
+	listTool(cloud.ProviderGCP, "gcp_list_firewalls", "firewall rules (global: every rule, whatever the region)", cloud.GCPSession.ListFirewalls),
+	getTool(cloud.ProviderGCP, "gcp_get_firewall", "firewall rule (global)", "firewall rule name", gcpNamePattern, cloud.GCPSession.GetFirewall),
+	listTool(cloud.ProviderGCP, "gcp_list_subnets", "subnets in the region", cloud.GCPSession.ListSubnets),
+	getTool(cloud.ProviderGCP, "gcp_get_subnet", "subnet in the region", "subnet name", gcpNamePattern, cloud.GCPSession.GetSubnet),
+	criticalTool(cloud.ProviderGCP, "gcp_stop_instance", "Stop a Compute Engine instance", "{zone}/{name}", gcpInstancePattern),
+	criticalTool(cloud.ProviderGCP, "gcp_delete_instance", "Delete a Compute Engine instance", "{zone}/{name}", gcpInstancePattern),
+	criticalTool(cloud.ProviderGCP, "gcp_delete_bucket", "Delete a Cloud Storage bucket", "bucket name", gcsBucketPattern),
+	criticalTool(cloud.ProviderGCP, "gcp_delete_sql_instance", "Delete a Cloud SQL instance", "instance name", gcpSQLPattern),
+	criticalTool(cloud.ProviderGCP, "gcp_delete_firewall", "Delete a firewall rule", "firewall rule name", gcpNamePattern),
 }
 
 func listTool[S, T any](provider, name, what string, list func(S, context.Context, cloud.PageReq) ([]T, *cloud.PageNext, error)) toolDef {
