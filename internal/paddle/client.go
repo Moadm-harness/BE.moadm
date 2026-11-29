@@ -118,6 +118,10 @@ func (c *Client) GetSubscription(ctx context.Context, id string) (Subscription, 
 	if err := json.Unmarshal(body, &parsed); err != nil {
 		return Subscription{}, fmt.Errorf("%w: malformed response", ErrUnavailable)
 	}
+	// Why: an incomplete or mismatched 200 is a Paddle fault, so it must not become a cached deny.
+	if parsed.Data.ID == "" || parsed.Data.Status == "" || parsed.Data.ID != id {
+		return Subscription{}, fmt.Errorf("%w: incomplete subscription response", ErrUnavailable)
+	}
 	sub := Subscription{ID: parsed.Data.ID, Status: parsed.Data.Status, PriceIDs: []string{}}
 	for _, item := range parsed.Data.Items {
 		if item.Price.ID != "" {
