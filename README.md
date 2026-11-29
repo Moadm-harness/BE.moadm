@@ -26,6 +26,10 @@
 | `MOADM_KEY_ENCRYPTION_SECRET` | 없음 (필수) | 32바이트 이상, JWT 비밀값과 다른 값 |
 | `MOADM_PUBLIC_BASE_URL` | `http://localhost:{MOADM_PORT}` | http(s) URL. 연결 명령어의 주소가 됩니다 |
 | `MOADM_CORS_ALLOWED_ORIGINS` | 없음 (CORS 끔) | 쉼표로 나눈 출처 목록. `*`는 쓸 수 없습니다 |
+| `MOADM_PADDLE_API_KEY` | 없음 (SaaS Info 끔) | 값이 있으면 `/mcp`를 켭니다. 없으면 `/mcp`는 503 `SAASINFO_DISABLED`입니다 |
+| `MOADM_PADDLE_ALLOWED_PRICE_IDS` | 없음 | 쉼표로 나눈 Paddle price id 목록. API key가 있으면 필수입니다 |
+| `MOADM_PADDLE_ENV` | `sandbox` | `sandbox` 또는 `production` |
+| `MOADM_PADDLE_BASE_URL` | `MOADM_PADDLE_ENV`의 Paddle API | 테스트용 주소. `production`이면 https만 됩니다 |
 
 - 실제 환경 변수가 `secret/.env`의 값보다 우선입니다.
 - `MOADM_KEY_ENCRYPTION_SECRET`을 바꾸면 저장된 계정의 키를 복호화할 수 없습니다. 사용자는 키 교체(`POST /v1/account/key`)로 새 키를 받아야 합니다.
@@ -82,7 +86,38 @@ golangci-lint run
 | POST | /v1/account/key | 계정의 키 교체 | JWT |
 | DELETE | /v1/account/key | 계정의 키 폐기 | JWT |
 | GET | /v1/remote/kits/{kitId} | Kit 구성표 원격 조회 | 계정의 키 (`Bearer mk_...`) |
+| POST | /mcp | SaaS Info MCP (Streamable HTTP, JSON 응답) | 계정의 키 + 연결된 Paddle 구독 |
 | GET | /healthz | 서버 상태 | 없음 |
+
+## SaaS Info MCP (`/mcp`)
+
+클라우드/SaaS provider의 장단점, 특징, 커뮤니티 리뷰를 MCP tool 4개(`list_providers`, `get_provider`, `compare_providers`, `search_reviews`)로 줍니다.
+데이터는 `internal/saasinfo/seed/data/*.json`입니다. 서버는 시작할 때 이 파일을 검사하고 DB의 SaaS Info 행을 바꿉니다. 검사에 실패하면 서버가 시작하지 않습니다.
+
+사용 순서:
+
+1. `secret/.env`에 `MOADM_PADDLE_*` 값을 넣고 서버를 시작합니다.
+2. 사용자는 가입, 로그인 후에 `POST /v1/account/key`로 계정의 키를 받습니다.
+3. 운영자는 그 계정을 Paddle 구독에 연결합니다. CLI는 서버와 같은 `MOADM_DB_PATH`(`secret/.env`도 읽음)를 씁니다.
+
+   ```bash
+   go run ./cmd/subscription link --email user@example.com --subscription sub_01abc...
+   go run ./cmd/subscription list
+   go run ./cmd/subscription unlink --email user@example.com
+   ```
+
+4. MCP 클라이언트는 `POST {MOADM_PUBLIC_BASE_URL}/mcp`에 `Authorization: Bearer mk_...`를 보냅니다.
+
+| 상태 | code | 뜻 |
+|------|------|----|
+| 401 | `INVALID_ACCOUNT_KEY` | 계정의 키가 없거나 올바르지 않습니다 |
+| 403 | `SUBSCRIPTION_REQUIRED` | 연결된 구독이 없거나, 구독 상태(`active`·`trialing` 외)나 price가 허용되지 않습니다 |
+| 503 | `SUBSCRIPTION_CHECK_UNAVAILABLE` | Paddle을 확인할 수 없습니다 (`Retry-After: 60`) |
+| 503 | `SAASINFO_DISABLED` | `MOADM_PADDLE_API_KEY`가 없습니다 |
+
+- 구독 판정은 5분 동안 캐시합니다. Paddle이 실패하면 1시간 안의 판정을 다시 씁니다.
+- 로컬 테스트에는 가짜 Paddle을 씁니다: `go run ./tools/fakepaddle -key test -sub sub_test=active:pri_test`, 그 뒤 `MOADM_PADDLE_BASE_URL=http://127.0.0.1:8090`.
+- 운영 노트: MCP SDK는 loopback 주소(127.0.0.1, [::1])로 들어온 `/mcp` 요청의 `Host`가 localhost가 아니면 403을 줍니다 (DNS rebinding 보호). 같은 호스트의 리버스 프록시가 `Host`를 그대로 전달하면 `/mcp`가 403이 됩니다. 프록시가 `Host`를 `localhost`로 바꾸거나, loopback이 아닌 주소로 서버에 접속하게 하십시오.
 
 ## 설문 데이터
 
