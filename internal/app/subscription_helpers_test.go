@@ -56,6 +56,10 @@ func (g *fakeGateway) record(c gatewayCall) (paddle.Snapshot, error) {
 	return g.snap, g.err
 }
 
+func (g *fakeGateway) GetSubscription(_ context.Context, id string) (paddle.Snapshot, error) {
+	return g.record(gatewayCall{"get", id, ""})
+}
+
 func (g *fakeGateway) CancelAtPeriodEnd(_ context.Context, id string) (paddle.Snapshot, error) {
 	return g.record(gatewayCall{"cancel", id, ""})
 }

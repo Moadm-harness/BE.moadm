@@ -2,20 +2,24 @@ package main
 
 import (
 	"context"
-	"errors"
+	"crypto/rand"
+	"database/sql"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"text/tabwriter"
 	"time"
 
 	"github.com/Moadm-harness/BE.moadm/internal/app"
 	"github.com/Moadm-harness/BE.moadm/internal/auth"
-	"github.com/Moadm-harness/BE.moadm/internal/domain/account"
+	"github.com/Moadm-harness/BE.moadm/internal/domain/subscription"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 	"github.com/Moadm-harness/BE.moadm/internal/repository"
+	"github.com/Moadm-harness/BE.moadm/internal/usecase"
 )
 
 const (
@@ -23,12 +27,18 @@ const (
 	exitFailure = 1
 	exitUsage   = 2
 	usage       = `usage:
-  subscription link --email user@example.com --subscription sub_...
-  subscription unlink --email user@example.com
   subscription list
+  subscription backfill [--dry-run]
 environment: MOADM_DB_PATH (default ./data/moadm.db), also read from secret/.env
+backfill also needs MOADM_PADDLE_API_KEY, MOADM_PADDLE_PRICE_ID_MONTHLY and MOADM_PADDLE_PRICE_ID_YEARLY
+(and MOADM_PADDLE_ENV / MOADM_PADDLE_BASE_URL when they differ from the defaults)
 `
 )
+
+// newGateway is replaced in tests so backfill runs without the Paddle API.
+var newGateway = func(apiKey, baseURL string) (usecase.PaddleGateway, error) {
+	return paddle.NewGateway(apiKey, baseURL)
+}
 
 func main() {
 	fileEnv, err := app.ReadEnvFile(filepath.Join("secret", ".env"))
@@ -42,8 +52,8 @@ func main() {
 type command func(ctx context.Context, d deps) error
 
 type deps struct {
-	subs     *auth.SQLiteSubscriptionStore
-	accounts *repository.AccountRepository
+	db   *sql.DB
+	subs *auth.SQLiteSubscriptionStore
 }
 
 func runCLI(args []string, stdout, stderr io.Writer, lookup func(string) (string, bool)) int {
@@ -51,7 +61,7 @@ func runCLI(args []string, stdout, stderr io.Writer, lookup func(string) (string
 		_, _ = fmt.Fprint(stderr, usage)
 		return exitUsage
 	}
-	cmd, ok := parse(args[0], args[1:], stdout, stderr)
+	cmd, ok := parse(args[0], args[1:], stdout, stderr, lookup)
 	if !ok {
 		return exitUsage
 	}
@@ -62,84 +72,25 @@ func runCLI(args []string, stdout, stderr io.Writer, lookup func(string) (string
 	return exitOK
 }
 
-func parse(name string, rest []string, stdout, stderr io.Writer) (command, bool) {
+func parse(name string, rest []string, stdout, stderr io.Writer, lookup func(string) (string, bool)) (command, bool) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	switch name {
-	case "link":
-		rawEmail := fs.String("email", "", "account email")
-		sub := fs.String("subscription", "", "Paddle subscription id (sub_...)")
-		if fs.Parse(rest) != nil {
-			return nil, false
-		}
-		email, ok := parseEmail(*rawEmail, stderr)
-		if !ok {
-			return nil, false
-		}
-		if !paddle.ValidSubscriptionID(*sub) {
-			_, _ = fmt.Fprintln(stderr, "invalid --subscription: must match ^sub_[a-z0-9]{1,64}$")
-			return nil, false
-		}
-		return func(ctx context.Context, d deps) error {
-			id, err := accountID(ctx, d, email)
-			if err != nil {
-				return err
-			}
-			if err := d.subs.Link(ctx, id, *sub, time.Now()); err != nil {
-				return err
-			}
-			_, _ = fmt.Fprintf(stderr, "linked %s to %s\n", email, *sub)
-			return nil
-		}, true
-	case "unlink":
-		rawEmail := fs.String("email", "", "account email")
-		if fs.Parse(rest) != nil {
-			return nil, false
-		}
-		email, ok := parseEmail(*rawEmail, stderr)
-		if !ok {
-			return nil, false
-		}
-		return func(ctx context.Context, d deps) error {
-			id, err := accountID(ctx, d, email)
-			if err != nil {
-				return err
-			}
-			if err := d.subs.Unlink(ctx, id); err != nil {
-				return err
-			}
-			_, _ = fmt.Fprintf(stderr, "unlinked %s\n", email)
-			return nil
-		}, true
 	case "list":
 		if fs.Parse(rest) != nil {
 			return nil, false
 		}
 		return func(ctx context.Context, d deps) error { return list(ctx, d.subs, stdout) }, true
+	case "backfill":
+		dryRun := fs.Bool("dry-run", false, "check Paddle and the prices without writing")
+		if fs.Parse(rest) != nil {
+			return nil, false
+		}
+		return func(ctx context.Context, d deps) error { return backfill(ctx, d, lookup, *dryRun, stdout) }, true
 	default:
 		_, _ = fmt.Fprintf(stderr, "unknown command %q\n%s", name, usage)
 		return nil, false
 	}
-}
-
-func parseEmail(raw string, stderr io.Writer) (account.Email, bool) {
-	email, err := account.NewEmail(raw)
-	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "invalid --email: must be a valid account email")
-		return account.Email{}, false
-	}
-	return email, true
-}
-
-func accountID(ctx context.Context, d deps, email account.Email) (string, error) {
-	a, err := d.accounts.FindByEmail(ctx, email.String())
-	if errors.Is(err, account.ErrNotFound) {
-		return "", fmt.Errorf("%s 계정을 찾을 수 없습니다", email)
-	}
-	if err != nil {
-		return "", err
-	}
-	return a.ID, nil
 }
 
 func withDeps(lookup func(string) (string, bool), stderr io.Writer, run command) error {
@@ -155,7 +106,7 @@ func withDeps(lookup func(string) (string, bool), stderr io.Writer, run command)
 		return err
 	}
 	defer func() { _ = db.Close() }()
-	return run(ctx, deps{subs: auth.NewSQLiteSubscriptionStore(db), accounts: repository.NewAccountRepository(db)})
+	return run(ctx, deps{db: db, subs: auth.NewSQLiteSubscriptionStore(db)})
 }
 
 func list(ctx context.Context, subs *auth.SQLiteSubscriptionStore, stdout io.Writer) error {
@@ -169,4 +120,76 @@ func list(ctx context.Context, subs *auth.SQLiteSubscriptionStore, stdout io.Wri
 		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", l.Email, l.SubscriptionID, l.UpdatedAt.Format(time.RFC3339))
 	}
 	return tw.Flush()
+}
+
+// backfill copies every legacy account_subscriptions link into the subscriptions table.
+// Why: /mcp now reads subscriptions, so an account linked only by the old CLI loses access until it is copied.
+// It is safe to run again: the Paddle updated_at is the version, so a repeated or older state changes nothing.
+func backfill(ctx context.Context, d deps, lookup func(string) (string, bool), dryRun bool, stdout io.Writer) error {
+	cfg, err := app.LoadPaddleAPIConfig(lookup)
+	if err != nil {
+		return err
+	}
+	gw, err := newGateway(cfg.PaddleAPIKey, cfg.PaddleAPIBaseURL())
+	if err != nil {
+		return err
+	}
+	links, err := d.subs.List(ctx)
+	if err != nil {
+		return err
+	}
+	catalog := subscription.NewCatalog(cfg.PaddlePriceIDMonthly, cfg.PaddlePriceIDYearly)
+	uc := usecase.NewSubscriptionUsecase(repository.NewSubscriptionRepository(d.db), gw, catalog, clock.System{}, rand.Reader)
+
+	failed := 0
+	for _, l := range links {
+		var outcome string
+		var err error
+		if dryRun {
+			outcome, err = checkOne(ctx, gw, cfg, l.SubscriptionID)
+		} else {
+			outcome, err = applyOne(ctx, uc, l)
+		}
+		if err != nil {
+			failed++
+			_, _ = fmt.Fprintf(stdout, "FAIL  %s  %s  %v\n", l.Email, l.SubscriptionID, err)
+			continue
+		}
+		_, _ = fmt.Fprintf(stdout, "OK    %s  %s  %s\n", l.Email, l.SubscriptionID, outcome)
+	}
+	suffix := ""
+	if dryRun {
+		suffix = " (dry run, nothing written)"
+	}
+	_, _ = fmt.Fprintf(stdout, "total %d, failed %d%s\n", len(links), failed, suffix)
+	if failed > 0 {
+		return fmt.Errorf("%d개 구독을 옮기지 못했습니다", failed)
+	}
+	return nil
+}
+
+func applyOne(ctx context.Context, uc *usecase.SubscriptionUsecase, l auth.SubscriptionLink) (string, error) {
+	result, err := uc.Backfill(ctx, l.AccountID, l.SubscriptionID)
+	if err != nil {
+		return "", err
+	}
+	// Why: processed and stale both mean subscriptions already holds this or a newer state; anything else was not stored.
+	if result != subscription.ResultProcessed && result != subscription.ResultStale {
+		return "", fmt.Errorf("저장되지 않았습니다 (결과 %s). price가 MOADM_PADDLE_PRICE_ID_*에 없는지 확인하십시오", result)
+	}
+	return string(result), nil
+}
+
+func checkOne(ctx context.Context, gw usecase.PaddleGateway, cfg app.Config, subscriptionID string) (string, error) {
+	snap, err := gw.GetSubscription(ctx, subscriptionID)
+	if err != nil {
+		return "", err
+	}
+	known := slices.ContainsFunc(snap.PriceIDs, func(id string) bool {
+		return id == cfg.PaddlePriceIDMonthly || id == cfg.PaddlePriceIDYearly
+	})
+	if !known {
+		return "", fmt.Errorf("Paddle 상태 %s의 price %v가 MOADM_PADDLE_PRICE_ID_*에 없습니다", snap.Status, snap.PriceIDs)
+	}
+	return "would apply, paddle status " + snap.Status, nil
 }
