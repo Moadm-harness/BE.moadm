@@ -55,6 +55,15 @@ type PresetRepository interface {
 	ListVersions(ctx context.Context, status preset.Status, page preset.Page) ([]preset.Version, error)
 }
 
+// PurchaseRepository stores purchases and the payment webhook events already applied.
+type PurchaseRepository interface {
+	Insert(ctx context.Context, p purchase.Purchase) error
+	FindActive(ctx context.Context, presetID, buyerID string) (purchase.Purchase, bool, error)
+	HasPaid(ctx context.Context, buyerID, presetID string) (bool, error)
+	ListByBuyer(ctx context.Context, buyerID string, page preset.Page) ([]purchase.Purchase, error)
+	ApplyPaymentEvent(ctx context.Context, ev purchase.PaymentEvent, at time.Time) (purchase.EventOutcome, error)
+}
+
 // FileStore keeps preset files: Stage writes to temporary storage, Open reads a committed file.
 type FileStore interface {
 	Stage(ctx context.Context, r io.Reader, maxBytes int64) (preset.StagedFile, error)

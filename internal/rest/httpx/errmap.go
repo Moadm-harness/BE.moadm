@@ -7,6 +7,7 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/domain/account"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/kit"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/preset"
+	"github.com/Moadm-harness/BE.moadm/internal/domain/purchase"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey"
 	"github.com/Moadm-harness/BE.moadm/internal/usecase"
 )
@@ -14,6 +15,7 @@ import (
 var (
 	ErrInvalidRequest   = errors.New("invalid request")
 	ErrPayloadTooLarge  = errors.New("payload too large")
+	ErrWebhookTooLarge  = errors.New("webhook payload too large")
 	ErrRouteNotFound    = errors.New("route not found")
 	ErrMethodNotAllowed = errors.New("method not allowed")
 )
@@ -60,6 +62,12 @@ var errorTable = []struct {
 	{preset.ErrRepositoryNotFound, errorSpec{http.StatusUnprocessableEntity, "INVALID_REPOSITORY", "공개 GitHub 저장소 또는 ref를 찾을 수 없습니다."}},
 	{preset.ErrUnsupportedSourceType, errorSpec{http.StatusUnprocessableEntity, "UNSUPPORTED_SOURCE_TYPE", "sourceType은 zip 또는 git이어야 합니다."}},
 	{preset.ErrUpstreamFailed, errorSpec{http.StatusBadGateway, "UPSTREAM_ERROR", "GitHub에서 저장소를 받지 못했습니다. 잠시 후에 다시 시도하십시오."}},
+	{purchase.ErrInvalidSignature, errorSpec{http.StatusUnauthorized, "INVALID_SIGNATURE", "webhook 서명이 올바르지 않습니다."}},
+	{purchase.ErrOwnPreset, errorSpec{http.StatusForbidden, "OWN_PRESET", "자신의 프리셋은 구매할 수 없습니다."}},
+	{purchase.ErrAlreadyPurchased, errorSpec{http.StatusConflict, "ALREADY_PURCHASED", "이미 구매한 프리셋입니다."}},
+	{purchase.ErrPresetChanged, errorSpec{http.StatusConflict, "PRESET_CHANGED", "구매하는 중에 프리셋 정보가 바뀌었습니다. 다시 확인하고 구매하십시오."}},
+	{purchase.ErrPaymentFailed, errorSpec{http.StatusBadGateway, "PAYMENT_ERROR", "결제를 시작하지 못했습니다. 잠시 후에 다시 시도하십시오."}},
+	{ErrWebhookTooLarge, errorSpec{http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "요청 본문이 1MB보다 큽니다."}},
 	{ErrRouteNotFound, errorSpec{http.StatusNotFound, "NOT_FOUND", "요청한 경로가 없습니다."}},
 	{ErrMethodNotAllowed, errorSpec{http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "이 경로에서 쓸 수 없는 메서드입니다."}},
 	{usecase.ErrServiceBusy, errorSpec{http.StatusServiceUnavailable, "SERVICE_BUSY", "요청이 많습니다. 잠시 후에 다시 시도하십시오."}},

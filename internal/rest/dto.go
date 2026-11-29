@@ -5,6 +5,7 @@ import (
 
 	"github.com/Moadm-harness/BE.moadm/internal/domain/kit"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/preset"
+	"github.com/Moadm-harness/BE.moadm/internal/domain/purchase"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/token"
@@ -218,6 +219,20 @@ type versionListResponse struct {
 	NextCursor *string           `json:"nextCursor"`
 }
 
+type purchaseResponse struct {
+	PurchaseID          string  `json:"purchaseId"`
+	PresetID            string  `json:"presetId"`
+	AmountKrw           int64   `json:"amountKrw"`
+	Status              string  `json:"status"`
+	PaddleTransactionID *string `json:"paddleTransactionId"`
+	CreatedAt           string  `json:"createdAt"`
+}
+
+type purchaseListResponse struct {
+	Purchases  []purchaseResponse `json:"purchases"`
+	NextCursor *string            `json:"nextCursor"`
+}
+
 func answersFrom(raw map[string][]string) (survey.Answers, error) {
 	if raw == nil {
 		return nil, httpx.ErrInvalidRequest
@@ -324,6 +339,25 @@ func toVersionListResponse(items []preset.Version, next *preset.Cursor) versionL
 	out := versionListResponse{Versions: make([]versionResponse, 0, len(items)), NextCursor: encodeCursor(next)}
 	for _, v := range items {
 		out.Versions = append(out.Versions, toVersionResponse(v))
+	}
+	return out
+}
+
+func toPurchaseResponse(p purchase.Purchase) purchaseResponse {
+	return purchaseResponse{
+		PurchaseID:          p.ID,
+		PresetID:            p.PresetID,
+		AmountKrw:           p.AmountKrw,
+		Status:              string(p.Status),
+		PaddleTransactionID: optional(p.TransactionID),
+		CreatedAt:           clock.Format(p.CreatedAt),
+	}
+}
+
+func toPurchaseListResponse(items []purchase.Purchase, next *preset.Cursor) purchaseListResponse {
+	out := purchaseListResponse{Purchases: make([]purchaseResponse, 0, len(items)), NextCursor: encodeCursor(next)}
+	for _, p := range items {
+		out.Purchases = append(out.Purchases, toPurchaseResponse(p))
 	}
 	return out
 }

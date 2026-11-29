@@ -9,12 +9,16 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/rest/middleware"
 )
 
-const defaultBodyLimit = 64 << 10
+const (
+	defaultBodyLimit = 64 << 10
+	webhookBodyLimit = 1 << 20
+)
 
 // Why: mux.Handle and the body limit table use the same constants, so a typo cannot drop a route's limit.
 const (
 	patternCreatePreset  = "POST /v1/presets"
 	patternSubmitVersion = "POST /v1/presets/{presetId}/versions"
+	patternPaddleWebhook = "POST /v1/webhooks/paddle"
 )
 
 type routes struct {
@@ -25,6 +29,8 @@ type routes struct {
 	remote       *rest.RemoteHandler
 	presets      *rest.PresetHandler
 	reviews      *rest.PresetReviewHandler
+	purchases    *rest.PurchaseHandler
+	webhooks     *rest.WebhookHandler
 	requireJWT   func(http.Handler) http.Handler
 	requireKey   func(http.Handler) http.Handler
 	requireAdmin func(http.Handler) http.Handler
@@ -65,10 +71,14 @@ func newRouter(rt routes, log *slog.Logger) http.Handler {
 	mux.Handle("GET /v1/admin/preset-versions/{versionId}/download", admin(rt.reviews.Download))
 	mux.Handle("POST /v1/admin/preset-versions/{versionId}/approve", admin(rt.reviews.Approve))
 	mux.Handle("POST /v1/admin/preset-versions/{versionId}/reject", admin(rt.reviews.Reject))
+	mux.Handle("POST /v1/presets/{presetId}/purchases", jwt(rt.purchases.Create))
+	mux.Handle("GET /v1/account/purchases", jwt(rt.purchases.ListMine))
+	mux.HandleFunc(patternPaddleWebhook, rt.webhooks.Paddle)
 
 	limits := map[string]int64{
 		patternCreatePreset:  rt.submitLimit,
 		patternSubmitVersion: rt.submitLimit,
+		patternPaddleWebhook: webhookBodyLimit,
 	}
 	return jsonFallback(mux, limits, log)
 }

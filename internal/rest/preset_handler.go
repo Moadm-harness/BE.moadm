@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/Moadm-harness/BE.moadm/internal/domain/preset"
+	"github.com/Moadm-harness/BE.moadm/internal/domain/purchase"
 	"github.com/Moadm-harness/BE.moadm/internal/rest/httpx"
 	"github.com/Moadm-harness/BE.moadm/internal/usecase"
 )
@@ -218,12 +219,12 @@ func serveZip(w http.ResponseWriter, r *http.Request, f usecase.File) {
 	http.ServeContent(w, r, "", f.ModTime, f.Content)
 }
 
-// Why: a client that hung up needs no answer and no error log; a failed GitHub call is logged because RespondError skips known errors.
+// Why: a client that hung up needs no answer and no error log; a failed GitHub or Paddle call is logged because RespondError skips known errors.
 func respondError(w http.ResponseWriter, r *http.Request, log *slog.Logger, err error) {
 	switch {
 	case r.Context().Err() != nil && errors.Is(err, context.Canceled):
 		err = httpx.ErrInvalidRequest
-	case errors.Is(err, preset.ErrUpstreamFailed):
+	case errors.Is(err, preset.ErrUpstreamFailed), errors.Is(err, purchase.ErrPaymentFailed):
 		log.WarnContext(r.Context(), "upstream request failed", "path", r.URL.Path, "error", err)
 	}
 	httpx.RespondError(w, r, log, err)
