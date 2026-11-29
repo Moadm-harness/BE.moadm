@@ -121,6 +121,7 @@ func TestPaddleNoLink_EC04(t *testing.T) {
 		args       map[string]any
 	}{
 		{"조회 tool", "aws_list_ec2_instances", toolArgs("prod")},
+		{"수정 tool", "aws_tag_ec2_instance", toolArgs("prod", "id", p.aws.ec2[0].ID, "tags", map[string]any{"env": "prod"})},
 		{"크리티컬 tool", "aws_terminate_ec2_instance", toolArgs("prod", "id", p.aws.ec2[0].ID)},
 	}
 	for _, tc := range cases {

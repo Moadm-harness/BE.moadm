@@ -112,6 +112,10 @@ type fakeAWS struct {
 	vpcs    []cloud.VPC
 	subnets []cloud.Subnet
 	groups  []cloud.SecurityGroup
+
+	tags       map[string]map[string]string
+	tagCalls   []tagCall
+	startCalls []string
 }
 
 func newFakeAWS() *fakeAWS {

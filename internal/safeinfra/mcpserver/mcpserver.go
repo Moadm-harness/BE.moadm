@@ -36,6 +36,8 @@ const (
 // ErrInvalidToken is returned by a BearerVerifier for a token that is unknown, expired, revoked or for another resource.
 var ErrInvalidToken = errors.New("mcpserver: invalid bearer token")
 
+var errNoProvider = errors.New("mcpserver: no provider for the credential")
+
 // BearerVerifier checks an MCP access token and returns its user and expiry.
 type BearerVerifier func(ctx context.Context, token string) (userID string, expiresAt time.Time, err error)
 
@@ -49,21 +51,29 @@ type CredentialDecrypter interface {
 	Decrypt(ctx context.Context, ref cloud.Ref) (cloud.Credentials, error)
 }
 
-// AuditEntry is one blocked critical tool call.
+const (
+	OutcomeBlocked = "blocked"
+	OutcomeSuccess = "success"
+	OutcomeFailed  = "failed"
+)
+
+// AuditEntry is one blocked critical call or one light write call. ErrorCode is empty unless Outcome is failed.
 type AuditEntry struct {
 	UserID          string
 	ToolName        string
 	CredentialAlias string
 	Arguments       string
 	CreatedAt       time.Time
+	Outcome         string
+	ErrorCode       string
 }
 
-// AuditRecorder stores blocked critical tool calls.
+// AuditRecorder stores audit entries.
 type AuditRecorder interface {
 	Record(ctx context.Context, entry AuditEntry) error
 }
 
-// Config holds what the MCP endpoint needs. All fields are required.
+// Config holds what the MCP endpoint needs. All fields are required except GCP; without it GCP keys find no provider.
 type Config struct {
 	ResourceMetadataURL string
 	Verify              BearerVerifier
@@ -71,6 +81,7 @@ type Config struct {
 	Lookup              CredentialLookup
 	Decrypter           CredentialDecrypter
 	Providers           map[string]cloud.Provider
+	GCP                 cloud.GCPProvider
 	Audit               AuditRecorder
 	CursorKey           []byte
 	Now                 func() time.Time
@@ -90,9 +101,10 @@ func NewHandler(cfg Config) (http.Handler, error) {
 	}
 	s := &server{cfg: cfg, cursor: cursorSigner{key: cfg.CursorKey}}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "safeinfra", Title: "Safe Infra MCP", Version: "0.1.0"}, &mcp.ServerOptions{
-		Instructions: "Read-only AWS tools. Every call needs credential_alias (a key registered in Safe Infra) and region. " +
+		Instructions: "AWS and GCP tools. Every call needs credential_alias (a key registered in Safe Infra) and region. " +
 			"List tools return next_cursor; call again with it while it is not null. " +
-			"Critical tools never run: they return CRITICAL_OPERATION_BLOCKED and do not call AWS.",
+			"Tag, label and start tools change resources at once and are recorded in the audit log; they never delete a tag or label. " +
+			"Critical tools (stop, terminate, delete) never run: they return CRITICAL_OPERATION_BLOCKED and do not call the cloud.",
 	})
 	for _, def := range tools {
 		srv.AddTool(def.tool(), s.handler(def))
@@ -136,7 +148,7 @@ func (s *server) handler(def toolDef) mcp.ToolHandler {
 }
 
 // Why: the order is fixed (user, subscription, arguments, alias, risk) so that a critical tool never
-// reaches AWS and an unknown alias is reported before any risk-specific step.
+// reaches the cloud and an unknown alias is reported before any risk-specific step.
 func (s *server) call(ctx context.Context, def toolDef, userID string, raw json.RawMessage) *mcp.CallToolResult {
 	if userID == "" {
 		return errorResult(codeInternal, "the request has no authenticated user")
@@ -170,20 +182,20 @@ func (s *server) call(ctx context.Context, def toolDef, userID string, raw json.
 		return s.block(ctx, def, userID, args.alias, raw)
 	case RiskRead:
 		return s.read(ctx, def, userID, ref, args)
+	case RiskLightWrite:
+		return s.write(ctx, def, userID, ref, args, raw)
 	default:
 		return errorResult(codeInternal, def.name+" has no handler")
 	}
 }
 
 func (s *server) block(ctx context.Context, def toolDef, userID, alias string, raw json.RawMessage) *mcp.CallToolResult {
-	entry := AuditEntry{UserID: userID, ToolName: def.name, CredentialAlias: alias, Arguments: auditArguments(raw), CreatedAt: s.cfg.Now()}
-	// Why: the audit row must be written even if the client disconnects or the call deadline passes.
-	if err := s.cfg.Audit.Record(context.WithoutCancel(ctx), entry); err != nil {
-		s.cfg.Logger.Error("audit log write failed", "tool", def.name, "user_id", userID, "error", err)
-	}
-	return errorResult(codeBlocked, def.name+" is a critical operation and is blocked. Safe Infra MCP did not call AWS and "+
-		"nothing was changed. If this change is really intended, the account owner must do it directly in the AWS console "+
-		"or CLI after checking its impact. This attempt was recorded in the audit log.")
+	p := providers[def.provider]
+	s.record(ctx, AuditEntry{UserID: userID, ToolName: def.name, CredentialAlias: alias, Arguments: auditArguments(raw),
+		CreatedAt: s.cfg.Now(), Outcome: OutcomeBlocked})
+	return errorResult(codeBlocked, def.name+" is a critical operation and is blocked. Safe Infra MCP did not call "+p.label+" and "+
+		"nothing was changed. If this change is really intended, the account owner must do it directly in "+p.console+
+		" after checking its impact. This attempt was recorded in the audit log.")
 }
 
 func (s *server) read(ctx context.Context, def toolDef, userID string, ref cloud.Ref, args toolArgs) *mcp.CallToolResult {
@@ -194,27 +206,9 @@ func (s *server) read(ctx context.Context, def toolDef, userID string, ref cloud
 		}
 		args.page.Token, args.page.Skip = args.cursor.state.Token, args.cursor.state.Skip
 	}
-	cred, err := s.cfg.Decrypter.Decrypt(ctx, ref)
-	switch {
-	case errors.Is(err, cloud.ErrCredentialNotFound):
-		return errorResult(codeCredentialNotFound, "the key with alias "+args.alias+" was deleted")
-	case errors.Is(err, cloud.ErrCredentialUnreadable):
-		return errorResult(codeUnreadable, "the stored key cannot be read; delete it and register it again")
-	case err != nil:
-		s.cfg.Logger.Error("credential decrypt failed", "tool", def.name, "credential_id", ref.ID, "error", err)
-		return errorResult(codeInternal, "the credential could not be loaded; try again later")
-	}
-	provider, ok := s.cfg.Providers[ref.Provider]
-	if !ok {
-		return errorResult(codeCredentialNotFound, "no provider for the key with alias "+args.alias)
-	}
-	sess, err := provider.Open(ctx, cred, args.region)
-	if err != nil {
-		return s.providerError(ctx, def, err)
-	}
-	result, next, err := def.run(ctx, sess, args)
-	if err != nil {
-		return s.providerError(ctx, def, err)
+	result, next, terr := s.invoke(ctx, def, ref, args)
+	if terr != nil {
+		return errorResult(terr.Code, terr.Message)
 	}
 	if def.args != listArgs {
 		return okResult(result)
@@ -227,16 +221,78 @@ func (s *server) read(ctx context.Context, def toolDef, userID string, ref cloud
 	return okResult(listResult{Items: result, NextCursor: cursor})
 }
 
-func (s *server) providerError(ctx context.Context, def toolDef, err error) *mcp.CallToolResult {
+// Why: every call that passed the alias check is recorded with its outcome, including a failed decrypt.
+func (s *server) write(ctx context.Context, def toolDef, userID string, ref cloud.Ref, args toolArgs, raw json.RawMessage) *mcp.CallToolResult {
+	result, _, terr := s.invoke(ctx, def, ref, args)
+	entry := AuditEntry{UserID: userID, ToolName: def.name, CredentialAlias: args.alias, Arguments: auditArguments(raw),
+		CreatedAt: s.cfg.Now(), Outcome: OutcomeSuccess}
+	if terr != nil {
+		entry.Outcome, entry.ErrorCode = OutcomeFailed, terr.Code
+	}
+	s.record(ctx, entry)
+	if terr != nil {
+		return errorResult(terr.Code, terr.Message)
+	}
+	return okResult(result)
+}
+
+func (s *server) record(ctx context.Context, entry AuditEntry) {
+	// Why: the audit row must be written even if the client disconnects or the call deadline passes.
+	if err := s.cfg.Audit.Record(context.WithoutCancel(ctx), entry); err != nil {
+		s.cfg.Logger.Error("audit log write failed", "tool", entry.ToolName, "user_id", entry.UserID, "error", err)
+	}
+}
+
+func (s *server) invoke(ctx context.Context, def toolDef, ref cloud.Ref, args toolArgs) (any, *cloud.PageNext, *toolError) {
+	cred, err := s.cfg.Decrypter.Decrypt(ctx, ref)
+	switch {
+	case errors.Is(err, cloud.ErrCredentialNotFound):
+		return nil, nil, &toolError{Code: codeCredentialNotFound, Message: "the key with alias " + args.alias + " was deleted"}
+	case errors.Is(err, cloud.ErrCredentialUnreadable):
+		return nil, nil, &toolError{Code: codeUnreadable, Message: "the stored key cannot be read; delete it and register it again"}
+	case err != nil:
+		s.cfg.Logger.Error("credential decrypt failed", "tool", def.name, "credential_id", ref.ID, "error", err)
+		return nil, nil, &toolError{Code: codeInternal, Message: "the credential could not be loaded; try again later"}
+	}
+	sess, err := s.open(ctx, ref, cred, args.region)
+	if errors.Is(err, errNoProvider) {
+		return nil, nil, &toolError{Code: codeCredentialNotFound, Message: "no provider for the key with alias " + args.alias}
+	}
+	if err != nil {
+		return nil, nil, s.providerError(ctx, def, err)
+	}
+	result, next, err := def.run(ctx, sess, args)
+	if err != nil {
+		return nil, nil, s.providerError(ctx, def, err)
+	}
+	return result, next, nil
+}
+
+func (s *server) open(ctx context.Context, ref cloud.Ref, cred cloud.Credentials, region string) (any, error) {
+	if ref.Provider == cloud.ProviderGCP {
+		if s.cfg.GCP == nil {
+			return nil, errNoProvider
+		}
+		return s.cfg.GCP.Open(ctx, cred, region)
+	}
+	provider, ok := s.cfg.Providers[ref.Provider]
+	if !ok {
+		return nil, errNoProvider
+	}
+	return provider.Open(ctx, cred, region)
+}
+
+func (s *server) providerError(ctx context.Context, def toolDef, err error) *toolError {
 	var cerr *cloud.Error
 	if errors.As(err, &cerr) {
-		return errorResult(string(cerr.Code), cerr.Message)
+		return &toolError{Code: string(cerr.Code), Message: cerr.Message}
 	}
+	p := providers[def.provider]
 	if ctx.Err() != nil {
-		return errorResult(string(cloud.CodeUpstream), "the tool call took longer than 30 seconds")
+		return &toolError{Code: string(p.upstream), Message: "the tool call took longer than 30 seconds"}
 	}
 	s.cfg.Logger.Error("provider call failed", "tool", def.name, "error", err)
-	return errorResult(string(cloud.CodeUpstream), "the AWS request failed")
+	return &toolError{Code: string(p.upstream), Message: "the " + p.label + " request failed"}
 }
 
 type listResult struct {

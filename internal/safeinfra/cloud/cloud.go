@@ -51,7 +51,7 @@ type Provider interface {
 	Open(ctx context.Context, cred Credentials, region string) (Session, error)
 }
 
-// Session runs read calls in one region with one credential.
+// Session runs AWS calls in one region with one credential.
 type Session interface {
 	ListEC2Instances(ctx context.Context, req PageReq) ([]EC2Instance, *PageNext, error)
 	GetEC2Instance(ctx context.Context, id string) (EC2Instance, error)
@@ -65,6 +65,12 @@ type Session interface {
 	GetSubnet(ctx context.Context, id string) (Subnet, error)
 	ListSecurityGroups(ctx context.Context, req PageReq) ([]SecurityGroup, *PageNext, error)
 	GetSecurityGroup(ctx context.Context, id string) (SecurityGroup, error)
+
+	// Why: EC2 tags instances, VPCs, subnets and security groups with one API, so one method serves all four.
+	TagEC2Resource(ctx context.Context, id string, tags map[string]string) (TagResult, error)
+	TagS3Bucket(ctx context.Context, name string, tags map[string]string) (TagResult, error)
+	TagRDSInstance(ctx context.Context, id string, tags map[string]string) (TagResult, error)
+	StartEC2Instance(ctx context.Context, id string) (StartResult, error)
 }
 
 // GCPProvider validates GCP service account keys and opens sessions with them.
