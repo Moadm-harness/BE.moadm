@@ -97,7 +97,9 @@ func (c Config) paddleBaseURL() (string, error) {
 		return "", errors.New("PADDLE_BASE_URL 은 절대 http(s) URL 이어야 합니다")
 	}
 	if u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
-		return "", fmt.Errorf("PADDLE_BASE_URL 은 절대 http(s) URL 이어야 합니다, 입력값 %q", u.Redacted())
+		shown := *u
+		shown.User = nil
+		return "", fmt.Errorf("PADDLE_BASE_URL 은 절대 http(s) URL 이어야 합니다, 입력값 %q", shown.String())
 	}
 	if env == PaddleEnvProduction && u.Scheme != "https" {
 		return "", errors.New("PADDLE_ENV=production 이면 PADDLE_BASE_URL 은 https 를 사용해야 합니다")
