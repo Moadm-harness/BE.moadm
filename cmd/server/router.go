@@ -29,6 +29,8 @@ func newHandler(d deps) http.Handler {
 	subService := subscription.NewService(d.DB, catalog, d.Gateway, d.Now)
 	subHandler := subscription.NewHandler(subService)
 	webhookHandler := subscription.NewWebhookHandler(subService, paddle.NewWebhookVerifier(cfg.PaddleWebhookSecret))
+	requireAuth := httpx.RequireAuth(tokens.Verify)
+	protected := func(h http.HandlerFunc) http.Handler { return requireAuth(h) }
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz)
@@ -40,6 +42,11 @@ func newHandler(d deps) http.Handler {
 
 	mux.HandleFunc("GET /api/v1/plans", subHandler.ListPlans)
 	mux.Handle("POST /api/v1/webhooks/paddle", webhookHandler)
+
+	mux.Handle("GET /api/v1/subscription", protected(subHandler.GetSubscription))
+	mux.Handle("POST /api/v1/subscription/cancellation", protected(subHandler.ScheduleCancellation))
+	mux.Handle("DELETE /api/v1/subscription/cancellation", protected(subHandler.RemoveCancellation))
+	mux.Handle("PATCH /api/v1/subscription", protected(subHandler.ChangeInterval))
 
 	return httpx.CORS(cfg.CORSOrigin)(mux)
 }

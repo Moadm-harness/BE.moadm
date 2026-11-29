@@ -1,7 +1,9 @@
 package subscription
 
 import (
+	"context"
 	"net/http"
+	"time"
 
 	"github.com/Moadm-harness/BE.moadm/internal/httpx"
 )
@@ -27,6 +29,27 @@ type priceView struct {
 	PaddlePriceID string `json:"paddlePriceId"`
 }
 
+type subscriptionResponse struct {
+	Subscription *subscriptionView `json:"subscription"`
+}
+
+type subscriptionView struct {
+	Status           string      `json:"status"`
+	PlanCode         string      `json:"planCode"`
+	Interval         string      `json:"interval"`
+	CurrentPeriodEnd *string     `json:"currentPeriodEnd"`
+	ScheduledChange  *changeView `json:"scheduledChange"`
+}
+
+type changeView struct {
+	Action      string `json:"action"`
+	EffectiveAt string `json:"effectiveAt"`
+}
+
+type intervalRequest struct {
+	Interval string `json:"interval"`
+}
+
 // NewHandler returns a Handler for svc.
 func NewHandler(svc *Service) *Handler {
 	return &Handler{svc: svc}
@@ -47,16 +70,64 @@ func (h *Handler) ListPlans(w http.ResponseWriter, r *http.Request) {
 }
 
 // GetSubscription serves GET /api/v1/subscription.
-func (h *Handler) GetSubscription(w http.ResponseWriter, r *http.Request) {}
+func (h *Handler) GetSubscription(w http.ResponseWriter, r *http.Request) {
+	h.serveSubscription(w, r, h.svc.Own)
+}
 
 // ScheduleCancellation serves POST /api/v1/subscription/cancellation.
-func (h *Handler) ScheduleCancellation(w http.ResponseWriter, r *http.Request) {}
+func (h *Handler) ScheduleCancellation(w http.ResponseWriter, r *http.Request) {
+	h.serveSubscription(w, r, h.svc.ScheduleCancellation)
+}
 
 // RemoveCancellation serves DELETE /api/v1/subscription/cancellation.
-func (h *Handler) RemoveCancellation(w http.ResponseWriter, r *http.Request) {}
+func (h *Handler) RemoveCancellation(w http.ResponseWriter, r *http.Request) {
+	h.serveSubscription(w, r, h.svc.RemoveCancellation)
+}
 
 // ChangeInterval serves PATCH /api/v1/subscription.
-func (h *Handler) ChangeInterval(w http.ResponseWriter, r *http.Request) {}
+func (h *Handler) ChangeInterval(w http.ResponseWriter, r *http.Request) {
+	var req intervalRequest
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		httpx.WriteError(w, ErrInvalidInterval, errorMappings)
+		return
+	}
+	h.serveSubscription(w, r, func(ctx context.Context, userID string) (*Subscription, error) {
+		return h.svc.ChangeInterval(ctx, userID, req.Interval)
+	})
+}
+
+func (h *Handler) serveSubscription(w http.ResponseWriter, r *http.Request, run func(context.Context, string) (*Subscription, error)) {
+	userID, ok := httpx.UserID(r.Context())
+	if !ok {
+		httpx.WriteError(w, httpx.ErrUnauthorized, errorMappings)
+		return
+	}
+	sub, err := run(r.Context(), userID)
+	if err != nil {
+		httpx.WriteError(w, err, errorMappings)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, subscriptionResponse{Subscription: newSubscriptionView(sub)})
+}
+
+func newSubscriptionView(s *Subscription) *subscriptionView {
+	if s == nil {
+		return nil
+	}
+	view := &subscriptionView{Status: string(s.Status), PlanCode: s.PlanCode, Interval: s.Interval}
+	if s.CurrentPeriodEnd != nil {
+		end := formatTime(*s.CurrentPeriodEnd)
+		view.CurrentPeriodEnd = &end
+	}
+	if c := s.ScheduledChange; c != nil {
+		view.ScheduledChange = &changeView{Action: c.Action, EffectiveAt: formatTime(c.EffectiveAt)}
+	}
+	return view
+}
+
+func formatTime(t time.Time) string {
+	return t.UTC().Format(time.RFC3339)
+}
 
 // ListEntitlements serves GET /api/v1/entitlements.
 func (h *Handler) ListEntitlements(w http.ResponseWriter, r *http.Request) {}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/Moadm-harness/BE.moadm/internal/db"
@@ -22,6 +23,62 @@ type subscriptionRecord struct {
 	version     time.Time
 	createdAt   time.Time
 	updatedAt   time.Time
+}
+
+const subscriptionColumns = `id, user_id, paddle_subscription_id, paddle_customer_id, status,
+	plan_code, price_id, billing_interval, current_period_start, current_period_end,
+	scheduled_change_action, scheduled_change_at, created_at, updated_at`
+
+var grantingPlaceholders = strings.TrimSuffix(strings.Repeat("?, ", len(grantingStatuses())), ", ")
+
+func findValid(ctx context.Context, q db.DBTX, userID string) (*Subscription, error) {
+	args := append([]any{userID}, grantingStatuses()...)
+	return scanSubscription(q.QueryRowContext(ctx,
+		`SELECT `+subscriptionColumns+` FROM subscriptions
+		 WHERE user_id = ? AND status IN (`+grantingPlaceholders+`)
+		 ORDER BY created_at DESC, id DESC LIMIT 1`, args...))
+}
+
+func findOwn(ctx context.Context, q db.DBTX, userID string) (*Subscription, error) {
+	args := append([]any{userID}, grantingStatuses()...)
+	return scanSubscription(q.QueryRowContext(ctx,
+		`SELECT `+subscriptionColumns+` FROM subscriptions
+		 WHERE user_id = ?
+		 ORDER BY (status IN (`+grantingPlaceholders+`)) DESC, created_at DESC, id DESC LIMIT 1`, args...))
+}
+
+func findByPaddleID(ctx context.Context, q db.DBTX, paddleID string) (*Subscription, error) {
+	return scanSubscription(q.QueryRowContext(ctx,
+		`SELECT `+subscriptionColumns+` FROM subscriptions WHERE paddle_subscription_id = ?`, paddleID))
+}
+
+func scanSubscription(row *sql.Row) (*Subscription, error) {
+	var (
+		s                      Subscription
+		status                 string
+		periodStart, periodEnd sql.NullInt64
+		changeAction           sql.NullString
+		changeAt               sql.NullInt64
+		createdAt, updatedAt   int64
+	)
+	err := row.Scan(&s.ID, &s.UserID, &s.PaddleSubscriptionID, &s.PaddleCustomerID, &status,
+		&s.PlanCode, &s.PriceID, &s.Interval, &periodStart, &periodEnd,
+		&changeAction, &changeAt, &createdAt, &updatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.Status = Status(status)
+	s.CurrentPeriodStart = timeOrNil(periodStart)
+	s.CurrentPeriodEnd = timeOrNil(periodEnd)
+	if changeAction.Valid {
+		s.ScheduledChange = &ScheduledChange{Action: changeAction.String, EffectiveAt: time.UnixMicro(changeAt.Int64).UTC()}
+	}
+	s.CreatedAt = time.UnixMicro(createdAt).UTC()
+	s.UpdatedAt = time.UnixMicro(updatedAt).UTC()
+	return &s, nil
 }
 
 func findOwnerAndVersion(ctx context.Context, q db.DBTX, paddleID string) (userID string, version int64, found bool, err error) {
@@ -94,6 +151,14 @@ func insertWebhookEvent(ctx context.Context, q db.DBTX, ev paddle.Event, receive
 func setWebhookResult(ctx context.Context, q db.DBTX, eventID string, result Result) error {
 	_, err := q.ExecContext(ctx, `UPDATE webhook_events SET result = ? WHERE event_id = ?`, string(result), eventID)
 	return err
+}
+
+func timeOrNil(v sql.NullInt64) *time.Time {
+	if !v.Valid {
+		return nil
+	}
+	t := time.UnixMicro(v.Int64).UTC()
+	return &t
 }
 
 func microOrNil(t *time.Time) any {
