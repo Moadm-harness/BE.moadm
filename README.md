@@ -68,7 +68,7 @@ golangci-lint run
 
 ## API
 
-모든 경로의 앞에 `/v1`이 있습니다. 에러 본문은 `{"code", "message", "details"?}`입니다. 요청 본문은 최대 64KB입니다.
+`/mcp`와 `/healthz`를 뺀 모든 경로의 앞에 `/v1`이 있습니다. 에러 본문은 `{"code", "message", "details"?}`입니다. 요청 본문은 최대 64KB입니다.
 
 | Method | Path | 설명 | 인증 |
 |--------|------|------|------|
@@ -106,18 +106,39 @@ golangci-lint run
    go run ./cmd/subscription unlink --email user@example.com
    ```
 
-4. MCP 클라이언트는 `POST {MOADM_PUBLIC_BASE_URL}/mcp`에 `Authorization: Bearer mk_...`를 보냅니다.
+   - `--subscription` 값은 `sub_` 뒤에 소문자·숫자 1~64자여야 합니다 (예: `sub_01abc`).
+   - 종료 코드: `0` 성공, `1` 실패(계정 없음, DB 오류 등), `2` 사용법 또는 형식 오류.
+
+4. MCP 클라이언트는 `POST {MOADM_PUBLIC_BASE_URL}/mcp`에 아래 헤더를 보냅니다. 서버는 세션을 만들지 않습니다(stateless). 응답은 JSON입니다.
+
+   ```text
+   Authorization: Bearer mk_...
+   Content-Type: application/json
+   Accept: application/json, text/event-stream
+   ```
 
 | 상태 | code | 뜻 |
 |------|------|----|
 | 401 | `INVALID_ACCOUNT_KEY` | 계정의 키가 없거나 올바르지 않습니다 |
 | 403 | `SUBSCRIPTION_REQUIRED` | 연결된 구독이 없거나, 구독 상태(`active`·`trialing` 외)나 price가 허용되지 않습니다 |
+| 413 | `PAYLOAD_TOO_LARGE` | 요청 본문이 64KB보다 큽니다. 선언된 크기가 크면 인증 전에 거부합니다 |
+| 405 | - | `GET /mcp`는 쓸 수 없습니다 (MCP SDK의 평문 응답) |
 | 503 | `SUBSCRIPTION_CHECK_UNAVAILABLE` | Paddle을 확인할 수 없습니다 (`Retry-After: 60`) |
-| 503 | `SAASINFO_DISABLED` | `MOADM_PADDLE_API_KEY`가 없습니다 |
+| 503 | `SAASINFO_DISABLED` | `MOADM_PADDLE_API_KEY`가 없습니다. 설정 상태이므로 `Retry-After`를 보내지 않습니다 |
+
+- tool 입력이 틀리면 HTTP 200 안에 `isError: true` 결과가 옵니다. 인자 타입이 schema와 다르면 JSON-RPC 오류(-32602)가 옵니다.
 
 - 구독 판정은 5분 동안 캐시합니다. Paddle이 실패하면 1시간 안의 판정을 다시 씁니다.
 - 로컬 테스트에는 가짜 Paddle을 씁니다: `go run ./tools/fakepaddle -key test -sub sub_test=active:pri_test`, 그 뒤 `MOADM_PADDLE_BASE_URL=http://127.0.0.1:8090`.
 - 운영 노트: MCP SDK는 loopback 주소(127.0.0.1, [::1])로 들어온 `/mcp` 요청의 `Host`가 localhost가 아니면 403을 줍니다 (DNS rebinding 보호). 같은 호스트의 리버스 프록시가 `Host`를 그대로 전달하면 `/mcp`가 403이 됩니다. 프록시가 `Host`를 `localhost`로 바꾸거나, loopback이 아닌 주소로 서버에 접속하게 하십시오.
+
+### 시드 데이터 갱신
+
+1. `internal/saasinfo/seed/data/{provider id}.json`을 고칩니다. 파일 1개가 provider 1개입니다.
+2. 품질 검사를 실행합니다: `go test ./internal/saasinfo/seed/` (리뷰 8~10개, 게시일, 출처 host, 한국어 요약 등).
+3. 서버를 다시 시작합니다. 서버는 시작할 때 SaaS Info 행을 한 트랜잭션으로 모두 바꿉니다. 계정, Kit, 구독 연결은 바뀌지 않습니다.
+
+- `.gitignore`의 `data/` 규칙에는 `internal/saasinfo/seed/data/` 예외가 있습니다. 새 시드 파일도 git이 추적합니다.
 
 ## 설문 데이터
 
