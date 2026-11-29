@@ -91,9 +91,13 @@ func (c Config) paddleBaseURL() (string, error) {
 		}
 		return paddle.SandboxBaseURL, nil
 	}
+	// Why: the URL may carry userinfo credentials, so errors show only the redacted form.
 	u, err := url.Parse(c.PaddleBaseURL)
-	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
-		return "", fmt.Errorf("PADDLE_BASE_URL must be an absolute http(s) URL, got %q", c.PaddleBaseURL)
+	if err != nil {
+		return "", errors.New("PADDLE_BASE_URL must be an absolute http(s) URL")
+	}
+	if u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return "", fmt.Errorf("PADDLE_BASE_URL must be an absolute http(s) URL, got %q", u.Redacted())
 	}
 	if env == PaddleEnvProduction && u.Scheme != "https" {
 		return "", errors.New("PADDLE_BASE_URL must use https when PADDLE_ENV=production")
