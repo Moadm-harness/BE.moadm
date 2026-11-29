@@ -26,6 +26,7 @@ const (
 
 	codeInvalidArgument    = string(cloud.CodeInvalidArgument)
 	codeSubscription       = "SUBSCRIPTION_REQUIRED"
+	codeSubscriptionDown   = "SUBSCRIPTION_CHECK_UNAVAILABLE"
 	codeCredentialNotFound = "CREDENTIAL_NOT_FOUND" //nolint:gosec // Why: an error code, not a credential.
 	codeUnreadable         = "CREDENTIAL_UNREADABLE"
 	codeBlocked            = "CRITICAL_OPERATION_BLOCKED"
@@ -141,6 +142,10 @@ func (s *server) call(ctx context.Context, def toolDef, userID string, raw json.
 		return errorResult(codeInternal, "the request has no authenticated user")
 	}
 	allowed, err := s.cfg.Subscription.Allow(ctx, userID, def.name)
+	if errors.Is(err, subscription.ErrUnavailable) {
+		s.cfg.Logger.Warn("subscription check unavailable", "tool", def.name, "user_id", userID)
+		return errorResult(codeSubscriptionDown, "the subscription could not be checked because the billing service is unavailable; try again later")
+	}
 	if err != nil {
 		s.cfg.Logger.Error("subscription check failed", "tool", def.name, "user_id", userID, "error", err)
 		return errorResult(codeInternal, "the subscription could not be checked; try again later")

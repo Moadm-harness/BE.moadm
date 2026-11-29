@@ -90,3 +90,18 @@ func New(cfg config.Config, db *sql.DB, deps Deps) (http.Handler, error) {
 	mux.Handle("/mcp", mcpHandler)
 	return httpx.CORS(httpx.Origin(cfg.FEBaseURL), httpx.LimitBody(mux, httpx.MaxBodyBytes)), nil
 }
+
+// NewSubscription returns the Paddle subscription checker, or AlwaysAllow with a warning when Paddle is not set.
+func NewSubscription(cfg config.Config, db *sql.DB, now func() time.Time, log *slog.Logger) subscription.Checker {
+	if !cfg.SubscriptionEnabled() {
+		log.Warn("PADDLE_API_KEY is not set: the subscription check is off and every user may call every tool", "env", cfg.Env)
+		return subscription.AlwaysAllow{}
+	}
+	return subscription.NewPaddle(store.NewSubscriptions(db), subscription.PaddleConfig{
+		APIKey:          cfg.Paddle.APIKey,
+		BaseURL:         cfg.Paddle.BaseURL,
+		AllowedPriceIDs: cfg.Paddle.AllowedPriceIDs,
+		Now:             now,
+		Logger:          log,
+	})
+}

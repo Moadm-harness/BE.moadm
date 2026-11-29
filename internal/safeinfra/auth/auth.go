@@ -216,6 +216,11 @@ func loginMail(to, link string) mailer.Message {
 	}
 }
 
+// NormalizeEmail returns the email in the form stored in users.email, or false when it is not a plain address.
+func NormalizeEmail(raw string) (string, bool) {
+	return normalizeEmail(raw)
+}
+
 // Why: only plain addr-spec input is accepted; display names, comments and quoted forms are rejected.
 func normalizeEmail(raw string) (string, bool) {
 	email := strings.ToLower(strings.TrimSpace(raw))

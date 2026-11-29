@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -17,7 +18,6 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/config"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/mail"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/store"
-	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/subscription"
 )
 
 type systemClock struct{}
@@ -25,15 +25,28 @@ type systemClock struct{}
 func (systemClock) Now() time.Time { return time.Now() }
 
 func main() {
-	if err := run(); err != nil {
-		slog.Error("safeinfra stopped", "error", err)
-		os.Exit(1)
-	}
+	os.Exit(run(os.Args[1:], os.Getenv, os.Stdout, os.Stderr))
 }
 
-func run() error {
+// Why: without arguments the program is the server, as before; "subscription" is the operator CLI.
+func run(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	if len(args) > 0 {
+		if args[0] != "subscription" {
+			_, _ = fmt.Fprintf(stderr, "unknown command %q\n%s", args[0], usage)
+			return exitUsage
+		}
+		return runSubscription(args[1:], getenv, stdout, stderr)
+	}
+	if err := serve(getenv); err != nil {
+		slog.Error("safeinfra stopped", "error", err)
+		return exitFailure
+	}
+	return exitOK
+}
+
+func serve(getenv func(string) string) error {
 	log := slog.Default()
-	cfg, err := config.Load(os.Getenv)
+	cfg, err := config.Load(getenv)
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
@@ -51,7 +64,7 @@ func run() error {
 		Clock:        clock,
 		Mailer:       newMailer(cfg, log),
 		Providers:    map[string]cloud.Provider{cloud.ProviderAWS: awsprovider.NewProvider(nil)},
-		Subscription: subscription.AlwaysAllow{},
+		Subscription: app.NewSubscription(cfg, db, clock.Now, log),
 	})
 	if err != nil {
 		return err
