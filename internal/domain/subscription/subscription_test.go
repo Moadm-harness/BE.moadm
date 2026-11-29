@@ -56,3 +56,30 @@ func TestSubAC14_Status_GrantsOnlyActiveTrialingPastDue(t *testing.T) {
 		}
 	}
 }
+
+func TestSinglePrice_Catalog_SellsOnlyTheSetInterval(t *testing.T) {
+	cases := map[string]struct {
+		catalog subscription.Catalog
+		sells   subscription.Interval
+		missing subscription.Interval
+		priceID string
+	}{
+		"monthly_only": {subscription.NewCatalog(monthlyPrice, ""), subscription.IntervalMonth, subscription.IntervalYear, monthlyPrice},
+		"yearly_only":  {subscription.NewCatalog("", yearlyPrice), subscription.IntervalYear, subscription.IntervalMonth, yearlyPrice},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			prices := tc.catalog.Plans()[0].Prices
+			if len(prices) != 1 || prices[0].Interval != tc.sells || prices[0].PaddlePriceID != tc.priceID {
+				t.Fatalf("prices = %+v, want only %s %s", prices, tc.sells, tc.priceID)
+			}
+			if id, ok := tc.catalog.PriceID(subscription.PlanPro, tc.sells); !ok || id != tc.priceID {
+				t.Errorf("PriceID(%s) = %q, %v, want %q", tc.sells, id, ok, tc.priceID)
+			}
+			// Why: an empty ID must never look like a price, or any webhook item with an empty price would match it.
+			if id, ok := tc.catalog.PriceID(subscription.PlanPro, tc.missing); ok || id != "" {
+				t.Errorf("PriceID(%s) = %q, %v, want none", tc.missing, id, ok)
+			}
+		})
+	}
+}
