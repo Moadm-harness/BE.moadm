@@ -225,13 +225,11 @@ func newSubscription(cfg Config, db *sql.DB, opts Options, paymentOn bool) (*res
 		middleware.RequireEntitlement(subs, subscription.ProductAIKit, log)
 }
 
-// Why: a Config that skipped LoadConfig is checked too, so the subscription feature never runs with missing or equal price IDs.
+// Why: a Config that skipped LoadConfig is checked too, so the subscription feature never runs with no price ID or two equal ones.
 func checkPaddleSettings(cfg Config) error {
 	switch {
-	case cfg.PaddlePriceIDMonthly == "":
-		return errors.New("PaddlePriceIDMonthly is required")
-	case cfg.PaddlePriceIDYearly == "":
-		return errors.New("PaddlePriceIDYearly is required")
+	case cfg.PaddlePriceIDMonthly == "" && cfg.PaddlePriceIDYearly == "":
+		return errors.New("at least one of PaddlePriceIDMonthly and PaddlePriceIDYearly is required")
 	case cfg.PaddlePriceIDMonthly == cfg.PaddlePriceIDYearly:
 		return errors.New("PaddlePriceIDYearly must differ from PaddlePriceIDMonthly")
 	}

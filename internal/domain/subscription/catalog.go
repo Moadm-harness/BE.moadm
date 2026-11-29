@@ -26,21 +26,21 @@ type Catalog struct {
 }
 
 // NewCatalog returns the catalog of the pro plan with its monthly and yearly Paddle price IDs.
+// An empty ID means that interval is not sold, so the plan has only the other price.
 func NewCatalog(monthlyPriceID, yearlyPriceID string) Catalog {
 	return Catalog{monthlyPriceID: monthlyPriceID, yearlyPriceID: yearlyPriceID}
 }
 
 // Plans returns every plan in display order.
 func (c Catalog) Plans() []Plan {
-	return []Plan{{
-		Code:     PlanPro,
-		Name:     planProName,
-		Products: []string{ProductAIKit},
-		Prices: []Price{
-			{Interval: IntervalMonth, PaddlePriceID: c.monthlyPriceID},
-			{Interval: IntervalYear, PaddlePriceID: c.yearlyPriceID},
-		},
-	}}
+	prices := make([]Price, 0, 2)
+	if c.monthlyPriceID != "" {
+		prices = append(prices, Price{Interval: IntervalMonth, PaddlePriceID: c.monthlyPriceID})
+	}
+	if c.yearlyPriceID != "" {
+		prices = append(prices, Price{Interval: IntervalYear, PaddlePriceID: c.yearlyPriceID})
+	}
+	return []Plan{{Code: PlanPro, Name: planProName, Products: []string{ProductAIKit}, Prices: prices}}
 }
 
 // Products returns the product codes of planCode. An unknown plan has none.
