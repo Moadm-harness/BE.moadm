@@ -95,7 +95,7 @@ func snapshotOf(paddleID, status, priceID string, change *paddle.ScheduledChange
 	}
 }
 
-// newAccountWithoutSubscription signs up and logs in an account that has no subscription row.
+// newAccountWithoutSubscription signs up, verifies the email of, and logs in an account that has no subscription row.
 func (e *testEnv) newAccountWithoutSubscription() account {
 	e.t.Helper()
 	email := uniqueEmail()
@@ -105,6 +105,7 @@ func (e *testEnv) newAccountWithoutSubscription() account {
 		AccountID string `json:"accountId"`
 	}
 	r.decode(e.t, &created)
+	expectStatus(e.t, e.verifyEmail(email), http.StatusOK)
 	l := e.login(email, testPassword)
 	expectStatus(e.t, l, http.StatusOK)
 	var tok struct {

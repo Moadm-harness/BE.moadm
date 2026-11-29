@@ -73,8 +73,8 @@ func TestSubAC15_Migration_UpgradeFromV1(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatalf("iterate schema_migrations: %v", err)
 	}
-	if !slices.Equal(versions, []int{1, 2}) {
-		t.Errorf("schema_migrations = %v, want [1 2]", versions)
+	if !slices.Equal(versions, []int{1, 2, 3, 4}) {
+		t.Errorf("schema_migrations = %v, want [1 2 3 4]", versions)
 	}
 	for _, table := range []string{"subscriptions", "webhook_events"} {
 		if n := countRows(t, db2, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table); n != 1 {
