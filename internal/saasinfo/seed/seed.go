@@ -70,7 +70,7 @@ type reviewFile struct {
 func Load(fsys fs.FS, now time.Time) ([]saasinfo.Provider, error) {
 	names, err := fs.Glob(fsys, Dir+"/*.json")
 	if err != nil {
-		return nil, fmt.Errorf("seed: list %s: %w", Dir, err)
+		return nil, fmt.Errorf("seed: %s 목록 조회 실패: %w", Dir, err)
 	}
 	if len(names) == 0 {
 		return nil, fmt.Errorf("seed: no %s/*.json files", Dir)
@@ -113,7 +113,7 @@ func loadFile(fsys fs.FS, name string, now time.Time) (saasinfo.Provider, error)
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&pf); err != nil {
-		return saasinfo.Provider{}, fmt.Errorf("decode: %w", err)
+		return saasinfo.Provider{}, fmt.Errorf("JSON 디코드 실패: %w", err)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return saasinfo.Provider{}, errors.New("decode: trailing data after JSON object")
@@ -340,7 +340,7 @@ func (v *validator) topics(field string, topics []string) {
 func NormalizeURL(raw string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
-		return "", fmt.Errorf("invalid URL %q: %w", raw, err)
+		return "", fmt.Errorf("잘못된 URL %q: %w", raw, err)
 	}
 	u.Scheme = strings.ToLower(u.Scheme)
 	u.Host = strings.ToLower(u.Host)

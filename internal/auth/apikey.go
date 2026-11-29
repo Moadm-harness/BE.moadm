@@ -24,7 +24,7 @@ var keyPattern = regexp.MustCompile(`^mk_[A-Za-z0-9_-]{43}$`)
 func Generate() (string, error) {
 	b := make([]byte, keyRandomBytes)
 	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("generate api key: %w", err)
+		return "", fmt.Errorf("API key 생성 실패: %w", err)
 	}
 	return KeyPrefix + base64.RawURLEncoding.EncodeToString(b), nil
 }

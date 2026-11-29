@@ -61,15 +61,15 @@ func NewServer(svc *saasinfo.Service, logger *slog.Logger) *mcp.Server {
 func addTool[In, Out any](srv *mcp.Server, logger *slog.Logger, tool *mcp.Tool, h func(context.Context, In) (Out, error)) {
 	inSchema, err := jsonschema.For[In](nil)
 	if err != nil {
-		panic(fmt.Errorf("tool %s: input schema: %w", tool.Name, err))
+		panic(fmt.Errorf("tool %s: 입력 schema 생성 실패: %w", tool.Name, err))
 	}
 	resolved, err := inSchema.Resolve(nil)
 	if err != nil {
-		panic(fmt.Errorf("tool %s: resolve input schema: %w", tool.Name, err))
+		panic(fmt.Errorf("tool %s: 입력 schema resolve 실패: %w", tool.Name, err))
 	}
 	outSchema, err := jsonschema.For[Out](nil)
 	if err != nil {
-		panic(fmt.Errorf("tool %s: output schema: %w", tool.Name, err))
+		panic(fmt.Errorf("tool %s: 출력 schema 생성 실패: %w", tool.Name, err))
 	}
 	tool.InputSchema = inSchema
 	tool.OutputSchema = outSchema
@@ -94,7 +94,7 @@ func addTool[In, Out any](srv *mcp.Server, logger *slog.Logger, tool *mcp.Tool, 
 		}
 		body, err := json.Marshal(out)
 		if err != nil {
-			return toolError(ctx, logger, tool.Name, fmt.Errorf("marshal output: %w", err)), nil
+			return toolError(ctx, logger, tool.Name, fmt.Errorf("출력 직렬화 실패: %w", err)), nil
 		}
 		return &mcp.CallToolResult{
 			StructuredContent: json.RawMessage(body),

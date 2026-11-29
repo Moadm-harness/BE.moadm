@@ -105,7 +105,7 @@ func withKeyStore(getenv func(string) string, stderr io.Writer, run func(context
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return fmt.Errorf("resolve db path %q: %w", path, err)
+		return fmt.Errorf("DB 경로 %q 해석 실패: %w", path, err)
 	}
 	_, _ = fmt.Fprintf(stderr, "database: %s\n", abs)
 	db, err := sqlitedb.Open(abs)
@@ -114,7 +114,7 @@ func withKeyStore(getenv func(string) string, stderr io.Writer, run func(context
 	}
 	defer func() { _ = db.Close() }()
 	if err := sqlitedb.Migrate(ctx, db, auth.Migrations); err != nil {
-		return fmt.Errorf("migrate: %w", err)
+		return fmt.Errorf("마이그레이션 실패: %w", err)
 	}
 	return run(ctx, auth.NewSQLiteKeyStore(db))
 }
@@ -129,7 +129,7 @@ func create(ctx context.Context, keys *auth.SQLiteKeyStore, sub, label string, s
 		return err
 	}
 	if _, err := fmt.Fprintln(stdout, key); err != nil {
-		return fmt.Errorf("write key: %w", err)
+		return fmt.Errorf("key 출력 실패: %w", err)
 	}
 	_, _ = fmt.Fprintf(stderr, "created key %d (prefix %s) for %s; the key above is shown only once\n", id, auth.Prefix(key), sub)
 	return nil

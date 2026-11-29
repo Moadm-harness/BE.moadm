@@ -43,18 +43,18 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, seedFS fs.FS) err
 
 	providers, err := seed.Load(seedFS, time.Now())
 	if err != nil {
-		return fmt.Errorf("load seed: %w", err)
+		return fmt.Errorf("시드 로드 실패: %w", err)
 	}
 
 	ln, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
-		return fmt.Errorf("listen on %s: %w", cfg.Addr, err)
+		return fmt.Errorf("%s 수신 대기 실패: %w", cfg.Addr, err)
 	}
 	defer func() { _ = ln.Close() }()
 
 	dbPath, err := filepath.Abs(cfg.DBPath)
 	if err != nil {
-		return fmt.Errorf("resolve db path %q: %w", cfg.DBPath, err)
+		return fmt.Errorf("DB 경로 %q 해석 실패: %w", cfg.DBPath, err)
 	}
 	db, err := sqlitedb.Open(dbPath)
 	if err != nil {
@@ -64,11 +64,11 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, seedFS fs.FS) err
 	logger.Info("database opened", "path", dbPath)
 
 	if err := sqlitedb.Migrate(ctx, db, slices.Concat(store.Migrations, auth.Migrations)); err != nil {
-		return fmt.Errorf("migrate %s: %w", dbPath, err)
+		return fmt.Errorf("%s 마이그레이션 실패: %w", dbPath, err)
 	}
 	repo := store.New(db)
 	if err := repo.ReplaceSeed(ctx, providers); err != nil {
-		return fmt.Errorf("replace seed: %w", err)
+		return fmt.Errorf("시드 교체 실패: %w", err)
 	}
 	logger.Info("seed loaded", "providers", len(providers))
 
@@ -96,7 +96,7 @@ func serve(ctx context.Context, logger *slog.Logger, srv *http.Server, ln net.Li
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil
 		}
-		return fmt.Errorf("serve: %w", err)
+		return fmt.Errorf("서버 실행 실패: %w", err)
 	case <-ctx.Done():
 	}
 
@@ -108,7 +108,7 @@ func serve(ctx context.Context, logger *slog.Logger, srv *http.Server, ln net.Li
 		_ = srv.Close()
 	}
 	if err := <-errCh; err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("serve: %w", err)
+		return fmt.Errorf("서버 실행 실패: %w", err)
 	}
 	return nil
 }

@@ -221,7 +221,7 @@ func (s *Service) notFound(ctx context.Context, missing []string) error {
 func (s *Service) validIDs(ctx context.Context) ([]string, error) {
 	providers, err := s.repo.List(ctx, "")
 	if err != nil {
-		return nil, fmt.Errorf("list provider ids: %w", err)
+		return nil, fmt.Errorf("provider id 목록 조회 실패: %w", err)
 	}
 	out := make([]string, 0, len(providers))
 	for _, p := range providers {

@@ -74,7 +74,7 @@ func (s *Store) ReplaceSeed(ctx context.Context, providers []saasinfo.Provider) 
 	return sqlitedb.WriteTx(ctx, s.db, func(tx *sql.Tx) error {
 		for _, table := range []string{"reviews", "provider_points", "providers"} {
 			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
-				return fmt.Errorf("clear %s: %w", table, err)
+				return fmt.Errorf("%s 비우기 실패: %w", table, err)
 			}
 		}
 		ins, err := prepareInserts(ctx, tx)
@@ -84,7 +84,7 @@ func (s *Store) ReplaceSeed(ctx context.Context, providers []saasinfo.Provider) 
 		defer ins.close()
 		for _, p := range providers {
 			if err := ins.provider(ctx, p); err != nil {
-				return fmt.Errorf("insert provider %s: %w", p.ID, err)
+				return fmt.Errorf("provider %s 저장 실패: %w", p.ID, err)
 			}
 		}
 		return nil
@@ -99,15 +99,15 @@ func prepareInserts(ctx context.Context, tx *sql.Tx) (*inserts, error) {
 	ins := &inserts{}
 	var err error
 	if ins.providerStmt, err = tx.PrepareContext(ctx, `INSERT INTO providers (`+providerColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`); err != nil {
-		return nil, fmt.Errorf("prepare provider insert: %w", err)
+		return nil, fmt.Errorf("provider insert 준비 실패: %w", err)
 	}
 	if ins.pointStmt, err = tx.PrepareContext(ctx, `INSERT INTO provider_points (provider_id, kind, text, ord) VALUES (?, ?, ?, ?)`); err != nil {
 		ins.close()
-		return nil, fmt.Errorf("prepare point insert: %w", err)
+		return nil, fmt.Errorf("point insert 준비 실패: %w", err)
 	}
 	if ins.reviewStmt, err = tx.PrepareContext(ctx, `INSERT INTO reviews (`+reviewColumns+`, ord) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`); err != nil {
 		ins.close()
-		return nil, fmt.Errorf("prepare review insert: %w", err)
+		return nil, fmt.Errorf("review insert 준비 실패: %w", err)
 	}
 	return ins, nil
 }
@@ -154,7 +154,7 @@ func (s *Store) List(ctx context.Context, category saasinfo.Category) ([]saasinf
 	}
 	rows, err := s.db.QueryContext(ctx, query+` ORDER BY id`, args...)
 	if err != nil {
-		return nil, fmt.Errorf("list providers: %w", err)
+		return nil, fmt.Errorf("provider 목록 조회 실패: %w", err)
 	}
 	return scanProviders(rows)
 }
@@ -181,7 +181,7 @@ func (s *Store) GetMany(ctx context.Context, ids []string) ([]saasinfo.Provider,
 	err := sqlitedb.ReadTx(ctx, s.db, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT `+providerColumns+` FROM providers WHERE id IN `+in+` ORDER BY id`, args...)
 		if err != nil {
-			return fmt.Errorf("get providers: %w", err)
+			return fmt.Errorf("provider 조회 실패: %w", err)
 		}
 		if out, err = scanProviders(rows); err != nil {
 			return err
@@ -206,13 +206,13 @@ func (s *Store) GetMany(ctx context.Context, ids []string) ([]saasinfo.Provider,
 func loadPoints(ctx context.Context, tx *sql.Tx, in string, args []any, byID map[string]*saasinfo.Provider) error {
 	rows, err := tx.QueryContext(ctx, `SELECT provider_id, kind, text FROM provider_points WHERE provider_id IN `+in+` ORDER BY provider_id, kind, ord`, args...)
 	if err != nil {
-		return fmt.Errorf("get provider points: %w", err)
+		return fmt.Errorf("provider point 조회 실패: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var providerID, kind, text string
 		if err := rows.Scan(&providerID, &kind, &text); err != nil {
-			return fmt.Errorf("scan provider point: %w", err)
+			return fmt.Errorf("provider point 행 읽기 실패: %w", err)
 		}
 		p := byID[providerID]
 		if p == nil {
@@ -233,7 +233,7 @@ func loadPoints(ctx context.Context, tx *sql.Tx, in string, args []any, byID map
 func loadReviews(ctx context.Context, tx *sql.Tx, in string, args []any, byID map[string]*saasinfo.Provider) error {
 	rows, err := tx.QueryContext(ctx, `SELECT `+reviewColumns+` FROM reviews WHERE provider_id IN `+in+` ORDER BY provider_id, ord`, args...)
 	if err != nil {
-		return fmt.Errorf("get reviews: %w", err)
+		return fmt.Errorf("review 조회 실패: %w", err)
 	}
 	reviews, err := scanReviews(rows)
 	if err != nil {
@@ -265,7 +265,7 @@ func (s *Store) Search(ctx context.Context, filter saasinfo.ReviewFilter) ([]saa
 	}
 	rows, err := s.db.QueryContext(ctx, query+` ORDER BY published_at DESC, provider_id, id`, args...)
 	if err != nil {
-		return nil, fmt.Errorf("search reviews: %w", err)
+		return nil, fmt.Errorf("review 검색 실패: %w", err)
 	}
 	return scanReviews(rows)
 }
@@ -290,13 +290,13 @@ func scanProviders(rows *sql.Rows) ([]saasinfo.Provider, error) {
 		var category string
 		if err := rows.Scan(&p.ID, &p.Name, &category, &p.Summary, &p.Website, &p.PricingSummary,
 			&p.FreeTier, &p.PricingAsOf, &p.PricingSourceURL, &p.KoreaRegion); err != nil {
-			return nil, fmt.Errorf("scan provider: %w", err)
+			return nil, fmt.Errorf("provider 행 읽기 실패: %w", err)
 		}
 		p.Category = saasinfo.Category(category)
 		out = append(out, p)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read providers: %w", err)
+		return nil, fmt.Errorf("provider 행 순회 실패: %w", err)
 	}
 	return out, nil
 }
@@ -309,7 +309,7 @@ func scanReviews(rows *sql.Rows) ([]saasinfo.Review, error) {
 		var source, sentiment, topics string
 		if err := rows.Scan(&r.ProviderID, &source, &r.SourceName, &r.URL, &r.Title, &r.Excerpt,
 			&sentiment, &topics, &r.PublishedAt, &r.VerifiedAt); err != nil {
-			return nil, fmt.Errorf("scan review: %w", err)
+			return nil, fmt.Errorf("review 행 읽기 실패: %w", err)
 		}
 		r.SourceType = saasinfo.SourceType(source)
 		r.Sentiment = saasinfo.Sentiment(sentiment)
@@ -317,7 +317,7 @@ func scanReviews(rows *sql.Rows) ([]saasinfo.Review, error) {
 		out = append(out, r)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read reviews: %w", err)
+		return nil, fmt.Errorf("review 행 순회 실패: %w", err)
 	}
 	return out, nil
 }

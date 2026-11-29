@@ -70,11 +70,11 @@ func (s *SQLiteKeyStore) Create(ctx context.Context, key NewKey, now time.Time) 
 		`INSERT INTO api_keys (key_hash, key_prefix, subscription_id, label, created_at) VALUES (?, ?, ?, ?, ?)`,
 		key.Hash, key.Prefix, key.SubscriptionID, key.Label, now.UTC().Format(timeLayout))
 	if err != nil {
-		return 0, fmt.Errorf("create api key: %w", err)
+		return 0, fmt.Errorf("API key 저장 실패: %w", err)
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
-		return 0, fmt.Errorf("create api key: %w", err)
+		return 0, fmt.Errorf("API key 저장 실패: %w", err)
 	}
 	return id, nil
 }
@@ -88,12 +88,12 @@ func (s *SQLiteKeyStore) Revoke(ctx context.Context, id int64, now time.Time) er
 			return ErrKeyNotFound
 		}
 		if err != nil {
-			return fmt.Errorf("revoke api key: %w", err)
+			return fmt.Errorf("API key 폐기 실패: %w", err)
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE api_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`,
 			now.UTC().Format(timeLayout), id)
 		if err != nil {
-			return fmt.Errorf("revoke api key: %w", err)
+			return fmt.Errorf("API key 폐기 실패: %w", err)
 		}
 		return nil
 	})
@@ -104,7 +104,7 @@ func (s *SQLiteKeyStore) List(ctx context.Context) ([]KeyRecord, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, key_prefix, subscription_id, label, created_at, revoked_at FROM api_keys ORDER BY id`)
 	if err != nil {
-		return nil, fmt.Errorf("list api keys: %w", err)
+		return nil, fmt.Errorf("API key 목록 조회 실패: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	out := []KeyRecord{}
@@ -113,22 +113,22 @@ func (s *SQLiteKeyStore) List(ctx context.Context) ([]KeyRecord, error) {
 		var created string
 		var revoked sql.NullString
 		if err := rows.Scan(&rec.ID, &rec.Prefix, &rec.SubscriptionID, &rec.Label, &created, &revoked); err != nil {
-			return nil, fmt.Errorf("scan api key: %w", err)
+			return nil, fmt.Errorf("API key 행 읽기 실패: %w", err)
 		}
 		if rec.CreatedAt, err = time.Parse(timeLayout, created); err != nil {
-			return nil, fmt.Errorf("parse created_at of key %d: %w", rec.ID, err)
+			return nil, fmt.Errorf("key %d 의 created_at 파싱 실패: %w", rec.ID, err)
 		}
 		if revoked.Valid {
 			t, err := time.Parse(timeLayout, revoked.String)
 			if err != nil {
-				return nil, fmt.Errorf("parse revoked_at of key %d: %w", rec.ID, err)
+				return nil, fmt.Errorf("key %d 의 revoked_at 파싱 실패: %w", rec.ID, err)
 			}
 			rec.RevokedAt = &t
 		}
 		out = append(out, rec)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list api keys: %w", err)
+		return nil, fmt.Errorf("API key 목록 조회 실패: %w", err)
 	}
 	return out, nil
 }
@@ -142,7 +142,7 @@ func (s *SQLiteKeyStore) SubscriptionForKey(ctx context.Context, keyHash string)
 		return "", ErrKeyNotFound
 	}
 	if err != nil {
-		return "", fmt.Errorf("look up api key: %w", err)
+		return "", fmt.Errorf("API key 조회 실패: %w", err)
 	}
 	return sub, nil
 }

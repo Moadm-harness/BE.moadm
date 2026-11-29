@@ -83,7 +83,7 @@ func (c *Client) GetSubscription(ctx context.Context, id string) (Subscription, 
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.cfg.BaseURL+"/subscriptions/"+url.PathEscape(id), nil)
 	if err != nil {
-		return Subscription{}, fmt.Errorf("%w: build request: %w", ErrUnavailable, err)
+		return Subscription{}, fmt.Errorf("%w: 요청 생성 실패: %w", ErrUnavailable, err)
 	}
 	req.Header.Set("Authorization", "Bearer "+c.cfg.APIKey)
 	req.Header.Set("Accept", "application/json")
@@ -93,7 +93,7 @@ func (c *Client) GetSubscription(ctx context.Context, id string) (Subscription, 
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return Subscription{}, fmt.Errorf("%w: %w", ErrUnavailable, ctxErr)
 		}
-		return Subscription{}, fmt.Errorf("%w: request failed", ErrUnavailable)
+		return Subscription{}, fmt.Errorf("%w: 요청 실패", ErrUnavailable)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -102,25 +102,25 @@ func (c *Client) GetSubscription(ctx context.Context, id string) (Subscription, 
 	case http.StatusNotFound:
 		return Subscription{}, ErrNotFound
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return Subscription{}, fmt.Errorf("%w: status %d", ErrUnauthorized, resp.StatusCode)
+		return Subscription{}, fmt.Errorf("%w: 상태 코드 %d", ErrUnauthorized, resp.StatusCode)
 	default:
-		return Subscription{}, fmt.Errorf("%w: status %d", ErrUnavailable, resp.StatusCode)
+		return Subscription{}, fmt.Errorf("%w: 상태 코드 %d", ErrUnavailable, resp.StatusCode)
 	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
-		return Subscription{}, fmt.Errorf("%w: read body", ErrUnavailable)
+		return Subscription{}, fmt.Errorf("%w: 본문 읽기 실패", ErrUnavailable)
 	}
 	if int64(len(body)) > maxResponseBytes {
-		return Subscription{}, fmt.Errorf("%w: response too large", ErrUnavailable)
+		return Subscription{}, fmt.Errorf("%w: 응답 크기 초과", ErrUnavailable)
 	}
 	var parsed subscriptionResponse
 	if err := json.Unmarshal(body, &parsed); err != nil {
-		return Subscription{}, fmt.Errorf("%w: malformed response", ErrUnavailable)
+		return Subscription{}, fmt.Errorf("%w: 응답 형식 오류", ErrUnavailable)
 	}
 	// Why: an incomplete or mismatched 200 is a Paddle fault, so it must not become a cached deny.
 	if parsed.Data.ID == "" || parsed.Data.Status == "" || parsed.Data.ID != id {
-		return Subscription{}, fmt.Errorf("%w: incomplete subscription response", ErrUnavailable)
+		return Subscription{}, fmt.Errorf("%w: 불완전한 구독 응답", ErrUnavailable)
 	}
 	sub := Subscription{ID: parsed.Data.ID, Status: parsed.Data.Status, PriceIDs: []string{}}
 	for _, item := range parsed.Data.Items {
