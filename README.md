@@ -173,11 +173,13 @@ golangci-lint run
 | `DATABASE_PATH` | `./safeinfra.db` | SQLite 파일. 서버가 시작할 때 마이그레이션을 실행합니다 |
 | `JWT_SECRET` | 없음 (필수) | 32바이트 이상 |
 | `CREDENTIAL_MASTER_KEY` | 없음 (필수) | 정확히 32바이트의 표준 base64 (`openssl rand -base64 32`) |
-| `MAIL_DRIVER` | 없음 (필수) | `smtp` 또는 `log`. `log`는 `SAFEINFRA_ENV=dev`일 때만 됩니다 (로그인 토큰이 로그에 남습니다) |
+| `MAIL_DRIVER` | 없음 (필수) | `smtp`, `resend` 또는 `log`. `log`는 `SAFEINFRA_ENV=dev`일 때만 됩니다 (로그인 토큰이 로그에 남습니다) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | 없음 | `MAIL_DRIVER=smtp`이면 필수 |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | 없음 | 선택. 설정하면 2개를 함께 설정합니다 |
+| `RESEND_API_KEY`, `RESEND_FROM` | 없음 | `MAIL_DRIVER=resend`이면 필수. `RESEND_FROM`은 Resend에서 인증한 도메인의 주소입니다 |
 
 - 필수 값이 없거나 형식이 틀리면 서버가 시작하지 않습니다.
+- Railway Free/Hobby 플랜은 밖으로 나가는 SMTP 포트를 막습니다. 이 플랜에서는 `MAIL_DRIVER=resend`를 씁니다 (HTTPS로 보냅니다).
 - `CREDENTIAL_MASTER_KEY`를 바꾸면 저장된 AWS 키를 복호화할 수 없습니다. 키 교체 절차는 아직 없습니다. 사용자는 키를 삭제하고 다시 등록해야 합니다.
 - 서버 인스턴스는 1개만 실행합니다 (SQLite, 연결 1개).
 
