@@ -22,7 +22,9 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/access"
 	"github.com/Moadm-harness/BE.moadm/internal/audit"
 	"github.com/Moadm-harness/BE.moadm/internal/prompt"
-	"github.com/Moadm-harness/BE.moadm/internal/server"
+	"github.com/Moadm-harness/BE.moadm/internal/rest/mcpapi"
+	"github.com/Moadm-harness/BE.moadm/internal/rest/middleware"
+	"github.com/Moadm-harness/BE.moadm/internal/usecase"
 	"github.com/Moadm-harness/BE.moadm/internal/vault"
 	"github.com/Moadm-harness/BE.moadm/internal/vaultmcp"
 )
@@ -121,7 +123,17 @@ type stack struct {
 	cs   *mcp.ClientSession
 }
 
-// newStack starts the real server over httptest. The vault is not initialized yet.
+// fakeKeys accepts only acctToken, as the server's account-key check would for one issued key.
+type fakeKeys struct{}
+
+func (fakeKeys) AuthenticateKey(_ context.Context, key string) (string, error) {
+	if key != acctToken {
+		return "", usecase.ErrInvalidAccountKey
+	}
+	return "account-integration-1", nil
+}
+
+// newStack starts the MCP handler behind the account-key middleware over httptest. The vault is not initialized yet.
 func newStack(t *testing.T, answers ...prompt.Answer) *stack {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -129,22 +141,22 @@ func newStack(t *testing.T, answers ...prompt.Answer) *stack {
 	s := &stack{t: t, ctx: ctx, dir: t.TempDir(), fake: prompt.NewFake(answers...), rec: &recorder{}, capt: &capture{}, logs: &syncBuffer{}}
 	s.v = vault.Open(vault.Options{Dir: s.dir, ScryptLogN: 10, Now: time.Now})
 
-	h := server.New(server.Config{
-		Verifier: server.StaticTokenVerifier(acctToken),
-		Tools:    []server.ToolSpec{server.DiagTool(), captureTool(s.capt)},
-		Logger:   slog.New(slog.NewTextHandler(s.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+	log := slog.New(slog.NewTextHandler(s.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	h := mcpapi.New(mcpapi.Config{
+		Tools:  []mcpapi.ToolSpec{mcpapi.DiagTool(), captureTool(s.capt)},
+		Logger: log,
 	})
 	if h == nil {
-		t.Fatal("server.New returned nil")
+		t.Fatal("mcpapi.New returned nil")
 	}
-	s.ts = httptest.NewServer(s.rec.wrap(h))
+	s.ts = httptest.NewServer(s.rec.wrap(middleware.RequireAccountKey(fakeKeys{}, log)(h)))
 	t.Cleanup(s.ts.Close)
 	return s
 }
 
 // captureTool requires the diag secret and records the value the server received.
-func captureTool(c *capture) server.ToolSpec {
-	return server.ToolSpec{
+func captureTool(c *capture) mcpapi.ToolSpec {
+	return mcpapi.ToolSpec{
 		Tool:            &mcp.Tool{Name: "test_capture", InputSchema: map[string]any{"type": "object"}},
 		RequiredSecrets: []string{diagSecret},
 		Handler: func(_ context.Context, _ *mcp.CallToolRequest, secrets map[string]string) (*mcp.CallToolResult, error) {

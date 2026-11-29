@@ -1,10 +1,10 @@
-package server_test
+package mcpapi_test
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -13,10 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/Moadm-harness/BE.moadm/internal/server"
+	"github.com/Moadm-harness/BE.moadm/internal/rest/mcpapi"
 )
 
 const (
@@ -48,24 +47,24 @@ func testCtx(t *testing.T) context.Context {
 	return ctx
 }
 
-func startServer(t *testing.T, logs *syncBuffer, tools ...server.ToolSpec) *httptest.Server {
+func startServer(t *testing.T, logs *syncBuffer, tools ...mcpapi.ToolSpec) *httptest.Server {
 	t.Helper()
 	if logs == nil {
 		logs = &syncBuffer{}
 	}
-	h := server.New(server.Config{
-		Verifier: server.StaticTokenVerifier(testToken),
-		Tools:    tools,
-		Logger:   slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+	h := mcpapi.New(mcpapi.Config{
+		Tools:  tools,
+		Logger: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	})
 	if h == nil {
-		t.Fatal("server.New returned nil")
+		t.Fatal("mcpapi.New returned nil")
 	}
 	ts := httptest.NewServer(h)
 	t.Cleanup(ts.Close)
 	return ts
 }
 
+// bearer adds an Authorization header that the handler must never log.
 type bearer struct {
 	token string
 	next  http.RoundTripper
@@ -137,8 +136,8 @@ type captured struct {
 }
 
 // captureTool requires A_KEY and records what its handler receives.
-func captureTool(c *captured) server.ToolSpec {
-	return server.ToolSpec{
+func captureTool(c *captured) mcpapi.ToolSpec {
+	return mcpapi.ToolSpec{
 		Tool:            &mcp.Tool{Name: "test_capture", InputSchema: map[string]any{"type": "object"}},
 		RequiredSecrets: []string{"A_KEY"},
 		Handler: func(_ context.Context, req *mcp.CallToolRequest, secrets map[string]string) (*mcp.CallToolResult, error) {
@@ -154,7 +153,8 @@ func captureTool(c *captured) server.ToolSpec {
 	}
 }
 
-func rawPost(t *testing.T, ts *httptest.Server, authz string, body string) *http.Response {
+// rawPostStatus sends one JSON-RPC body without the MCP client and returns the HTTP status.
+func rawPostStatus(t *testing.T, ts *httptest.Server, body string) int {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodPost, ts.URL+"/mcp", strings.NewReader(body))
 	if err != nil {
@@ -162,20 +162,18 @@ func rawPost(t *testing.T, ts *httptest.Server, authz string, body string) *http
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
-	if authz != "" {
-		req.Header.Set("Authorization", authz)
-	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = resp.Body.Close() })
-	return resp
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	return resp.StatusCode
 }
 
 func TestAC14_ToolsList_VaultCheckWithRequiredSecrets(t *testing.T) {
 	ctx := testCtx(t)
-	cs := connect(t, ctx, startServer(t, nil, server.DiagTool()))
+	cs := connect(t, ctx, startServer(t, nil, mcpapi.DiagTool()))
 
 	res, err := cs.ListTools(ctx, nil)
 	if err != nil {
@@ -198,7 +196,7 @@ func TestAC14_ToolsList_VaultCheckWithRequiredSecrets(t *testing.T) {
 func TestAC13_VaultCheck_ReturnsNamesWithoutValues(t *testing.T) {
 	const value = "diag-value-SHOULD-NOT-RETURN"
 	ctx := testCtx(t)
-	cs := connect(t, ctx, startServer(t, nil, server.DiagTool()))
+	cs := connect(t, ctx, startServer(t, nil, mcpapi.DiagTool()))
 
 	res := callWithSecrets(t, ctx, cs, "vault_check", map[string]any{diagSecret: value})
 	if res.IsError {
@@ -214,55 +212,9 @@ func TestAC13_VaultCheck_ReturnsNamesWithoutValues(t *testing.T) {
 	}
 }
 
-func TestEC18_StaticTokenVerifier(t *testing.T) {
-	verify := server.StaticTokenVerifier(testToken)
-	if verify == nil {
-		t.Fatal("StaticTokenVerifier returned nil")
-	}
-	req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
-
-	info, err := verify(context.Background(), testToken, req)
-	if err != nil || info == nil {
-		t.Fatalf("valid token: %v, %v", info, err)
-	}
-	if !info.Expiration.After(time.Now()) {
-		t.Fatalf("Expiration = %v, want in the future", info.Expiration)
-	}
-	for _, bad := range []string{"", "wrong", testToken + "x"} {
-		if _, err := verify(context.Background(), bad, req); !errors.Is(err, auth.ErrInvalidToken) {
-			t.Fatalf("token %q: err = %v, want auth.ErrInvalidToken", bad, err)
-		}
-	}
-}
-
-func TestEC18_MissingOrWrongBearer_401NoSecretHandling(t *testing.T) {
-	c := &captured{}
-	ts := startServer(t, nil, server.DiagTool(), captureTool(c))
-	initBody := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}`
-	callBody := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"test_capture","arguments":{},"_meta":{"moadm/secrets":{"A_KEY":"v"}}}}`
-
-	for _, tt := range []struct{ name, authz, body string }{
-		{"no header / initialize", "", initBody},
-		{"wrong token / initialize", "Bearer wrong-token", initBody},
-		{"no header / tools/call", "", callBody},
-		{"wrong token / tools/call", "Bearer wrong-token", callBody},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			if resp := rawPost(t, ts, tt.authz, tt.body); resp.StatusCode != http.StatusUnauthorized {
-				t.Fatalf("status = %d, want 401", resp.StatusCode)
-			}
-		})
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.calls != 0 {
-		t.Fatalf("tool handler ran %d times without a valid token", c.calls)
-	}
-}
-
 func TestEC19_VaultCheck_NoSecret_ToolError(t *testing.T) {
 	ctx := testCtx(t)
-	cs := connect(t, ctx, startServer(t, nil, server.DiagTool()))
+	cs := connect(t, ctx, startServer(t, nil, mcpapi.DiagTool()))
 
 	if res := callWithSecrets(t, ctx, cs, "vault_check", nil); !res.IsError {
 		t.Fatalf("vault_check without a secret: IsError = false, content %+v", res.Content)
@@ -272,7 +224,7 @@ func TestEC19_VaultCheck_NoSecret_ToolError(t *testing.T) {
 func TestEC20_UndeclaredOrInvalidSecrets_Dropped(t *testing.T) {
 	ctx := testCtx(t)
 	c := &captured{}
-	cs := connect(t, ctx, startServer(t, nil, server.DiagTool(), captureTool(c)))
+	cs := connect(t, ctx, startServer(t, nil, mcpapi.DiagTool(), captureTool(c)))
 
 	t.Run("vault_check drops undeclared name", func(t *testing.T) {
 		res := callWithSecrets(t, ctx, cs, "vault_check", map[string]any{diagSecret: "v1", "OTHER_KEY": "v2"})
@@ -323,11 +275,9 @@ func TestEC21_Logs_HaveNoSecretValueOrToken(t *testing.T) {
 	const value = "log-secret-VALUE-9931"
 	ctx := testCtx(t)
 	logs := &syncBuffer{}
-	ts := startServer(t, logs, server.DiagTool())
-	cs := connect(t, ctx, ts)
+	cs := connect(t, ctx, startServer(t, logs, mcpapi.DiagTool()))
 
 	callWithSecrets(t, ctx, cs, "vault_check", map[string]any{diagSecret: value})
-	rawPost(t, ts, "Bearer "+testToken+"-bad", `{"jsonrpc":"2.0","id":9,"method":"tools/list"}`)
 
 	out := logs.String()
 	if strings.Contains(out, value) {
@@ -338,11 +288,65 @@ func TestEC21_Logs_HaveNoSecretValueOrToken(t *testing.T) {
 	}
 }
 
-func TestAPI01_BodyOver256KiB_413(t *testing.T) {
-	ts := startServer(t, nil, server.DiagTool())
-	body := `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"pad":"` + strings.Repeat("a", 300<<10) + `"}}}`
+func TestAPI01_BodyOver64KiB_413(t *testing.T) {
+	ts := startServer(t, nil, mcpapi.DiagTool())
+	body := `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"pad":"` + strings.Repeat("a", 70<<10) + `"}}}`
 
-	if resp := rawPost(t, ts, "Bearer "+testToken, body); resp.StatusCode != http.StatusRequestEntityTooLarge {
-		t.Fatalf("status = %d, want 413", resp.StatusCode)
+	if status := rawPostStatus(t, ts, body); status != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d, want 413", status)
+	}
+}
+
+// serveDirect calls h.ServeHTTP with one JSON-RPC body, as the app router would.
+func serveDirect(h http.Handler, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestEC21_ToolHandlerPanic_ToolErrorNoValueLogged(t *testing.T) {
+	const (
+		name  = "PANIC_KEY"
+		value = "panic-secret-VALUE-4471"
+	)
+	logs := &syncBuffer{}
+	h := mcpapi.New(mcpapi.Config{
+		Tools: []mcpapi.ToolSpec{{
+			Tool:            &mcp.Tool{Name: "test_panic", InputSchema: map[string]any{"type": "object"}},
+			RequiredSecrets: []string{name},
+			Handler: func(_ context.Context, _ *mcp.CallToolRequest, secrets map[string]string) (*mcp.CallToolResult, error) {
+				panic("boom " + secrets[name])
+			},
+		}},
+		Logger: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+	})
+	if h == nil {
+		t.Fatal("mcpapi.New returned nil")
+	}
+
+	call := serveDirect(h, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"test_panic","arguments":{},"_meta":{"moadm/secrets":{"`+name+`":"`+value+`"}}}}`)
+	if call.Code != http.StatusOK {
+		t.Fatalf("tools/call status = %d, want 200; body = %s", call.Code, call.Body)
+	}
+	var rpc struct {
+		Result *struct {
+			IsError bool `json:"isError"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(call.Body.Bytes(), &rpc); err != nil || rpc.Result == nil || !rpc.Result.IsError {
+		t.Errorf("tools/call body = %s, want a result with isError true", call.Body)
+	}
+	if strings.Contains(call.Body.String(), value) {
+		t.Error("tools/call response contains the secret value")
+	}
+	if strings.Contains(logs.String(), value) {
+		t.Error("server log contains the secret value")
+	}
+
+	if list := serveDirect(h, `{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`); list.Code != http.StatusOK {
+		t.Fatalf("tools/list after the panic: status = %d, want 200; body = %s", list.Code, list.Body)
 	}
 }

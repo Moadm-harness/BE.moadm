@@ -1,11 +1,10 @@
-package server
+package mcpapi
 
 import (
 	"context"
 	"log/slog"
 	"net/http"
 
-	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -16,20 +15,14 @@ type ToolSpec struct {
 	Handler         func(ctx context.Context, req *mcp.CallToolRequest, secrets map[string]string) (*mcp.CallToolResult, error)
 }
 
-// Config configures the server handler.
+// Config configures the MCP handler.
 type Config struct {
-	Verifier auth.TokenVerifier
-	Tools    []ToolSpec
-	Logger   *slog.Logger
+	Tools  []ToolSpec
+	Logger *slog.Logger
 }
 
-// New returns the HTTP handler that serves POST /mcp.
+// New returns the MCP Streamable HTTP handler. It does no authentication.
 func New(c Config) http.Handler {
-	return nil
-}
-
-// StaticTokenVerifier accepts only token. Other tokens fail with auth.ErrInvalidToken.
-func StaticTokenVerifier(token string) auth.TokenVerifier {
 	return nil
 }
 

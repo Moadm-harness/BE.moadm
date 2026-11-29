@@ -385,9 +385,9 @@ func TestAssumptionServerURL_EnvVarIgnored(t *testing.T) {
 func TestImportRules(t *testing.T) {
 	const mod = "github.com/Moadm-harness/BE.moadm"
 	rules := map[string][]string{
-		mod + "/internal/vault":  {mod + "/internal/prompt", mod + "/internal/audit", "github.com/modelcontextprotocol/go-sdk"},
-		mod + "/internal/access": {"github.com/modelcontextprotocol/go-sdk"},
-		mod + "/internal/server": {mod + "/internal/vault"},
+		mod + "/internal/vault":       {mod + "/internal/prompt", mod + "/internal/audit", "github.com/modelcontextprotocol/go-sdk"},
+		mod + "/internal/access":      {"github.com/modelcontextprotocol/go-sdk"},
+		mod + "/internal/rest/mcpapi": {mod + "/internal/vault"},
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
