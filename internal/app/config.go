@@ -24,6 +24,14 @@ const (
 	corsWildcardMarker   = "*"
 )
 
+const (
+	envPaddleKeyName          = "MOADM_PADDLE_API_KEY"
+	envPaddleHookKeyName      = "MOADM_PADDLE_WEBHOOK_SECRET"
+	envPaddleMonthlyPriceName = "MOADM_PADDLE_PRICE_ID_MONTHLY"
+	envPaddleYearlyPriceName  = "MOADM_PADDLE_PRICE_ID_YEARLY"
+	envPaddleBaseURLName      = "MOADM_PADDLE_API_BASE_URL"
+)
+
 // Config is the validated server configuration.
 type Config struct {
 	Port                int
@@ -89,6 +97,22 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 		cfg.CORSAllowedOrigins = append(cfg.CORSAllowedOrigins, origin)
 	}
 
+	cfg.PaddleAPIKey = get(envPaddleKeyName)
+	cfg.PaddleWebhookSecret = get(envPaddleHookKeyName)
+	cfg.PaddlePriceIDMonthly = get(envPaddleMonthlyPriceName)
+	cfg.PaddlePriceIDYearly = get(envPaddleYearlyPriceName)
+	problems = append(problems,
+		checkPaddleValue(envPaddleKeyName, cfg.PaddleAPIKey),
+		checkPaddleValue(envPaddleHookKeyName, cfg.PaddleWebhookSecret),
+		checkPaddleValue(envPaddleMonthlyPriceName, cfg.PaddlePriceIDMonthly),
+		checkPaddleValue(envPaddleYearlyPriceName, cfg.PaddlePriceIDYearly))
+	if cfg.PaddlePriceIDMonthly != "" && cfg.PaddlePriceIDMonthly == cfg.PaddlePriceIDYearly {
+		problems = append(problems, fmt.Errorf("%s must differ from %s", envPaddleYearlyPriceName, envPaddleMonthlyPriceName))
+	}
+	if cfg.PaddleAPIBaseURL = get(envPaddleBaseURLName); cfg.PaddleAPIBaseURL != "" {
+		problems = append(problems, checkBaseURL(envPaddleBaseURLName, cfg.PaddleAPIBaseURL))
+	}
+
 	if err := errors.Join(problems...); err != nil {
 		return Config{}, fmt.Errorf("invalid configuration: %w", err)
 	}
@@ -131,4 +155,38 @@ func checkPublicBaseURL(raw string) error {
 		return bad
 	}
 	return nil
+}
+
+func checkPaddleValue(key, value string) error {
+	switch {
+	case value == "":
+		return fmt.Errorf("%s is required", key)
+	case strings.HasPrefix(value, placeholderPrefix):
+		return fmt.Errorf("%s still has the %s placeholder value", key, placeholderPrefix)
+	}
+	return nil
+}
+
+// Why: the SDK keeps only the scheme and host, so a path is refused, and plain http would send the API key unencrypted.
+func checkBaseURL(key, raw string) error {
+	bad := fmt.Errorf("%s must be an https URL, or http for localhost, with a host and without userinfo, path, query, or fragment", key)
+	if strings.ContainsAny(raw, "?#") || strings.ContainsFunc(raw, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		return bad
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.Hostname() == "" || u.User != nil || u.Opaque != "" || (u.Path != "" && u.Path != "/") {
+		return bad
+	}
+	if u.Scheme == "https" || (u.Scheme == "http" && isLoopbackHost(u.Hostname())) {
+		return nil
+	}
+	return bad
+}
+
+func isLoopbackHost(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
