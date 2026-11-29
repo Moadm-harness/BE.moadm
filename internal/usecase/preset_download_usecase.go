@@ -35,7 +35,7 @@ func NewPresetDownloadUsecase(presets PresetRepository, purchases PurchaseReposi
 func (u *PresetDownloadUsecase) Download(ctx context.Context, accountID, presetID string) (File, error) {
 	p, err := u.presets.FindByID(ctx, presetID)
 	if err != nil {
-		return File{}, err
+		return File{}, fmt.Errorf("다운로드할 프리셋 조회 실패: %w", err)
 	}
 	allowed, err := u.allowed(ctx, accountID, p)
 	if err != nil {
@@ -52,7 +52,7 @@ func (u *PresetDownloadUsecase) Download(ctx context.Context, accountID, presetI
 	}
 	v, err := u.presets.FindVersionOf(ctx, p.ID, p.ApprovedVersionID)
 	if err != nil {
-		return File{}, fmt.Errorf("find approved version: %w", err)
+		return File{}, fmt.Errorf("승인된 버전 조회 실패: %w", err)
 	}
 	return openFile(u.files, v, p.ID)
 }
@@ -63,14 +63,14 @@ func (u *PresetDownloadUsecase) allowed(ctx context.Context, accountID string, p
 	}
 	paid, err := u.purchases.HasPaid(ctx, accountID, p.ID)
 	if err != nil {
-		return false, fmt.Errorf("check paid purchase: %w", err)
+		return false, fmt.Errorf("결제 완료 구매 확인 실패: %w", err)
 	}
 	if paid {
 		return true, nil
 	}
 	admin, err := u.accounts.IsAdmin(ctx, accountID)
 	if err != nil {
-		return false, fmt.Errorf("check operator: %w", err)
+		return false, fmt.Errorf("운영자 확인 실패: %w", err)
 	}
 	return admin, nil
 }
@@ -78,7 +78,7 @@ func (u *PresetDownloadUsecase) allowed(ctx context.Context, accountID string, p
 func openFile(files FileStore, v preset.Version, baseName string) (File, error) {
 	content, modTime, err := files.Open(v.FileName)
 	if err != nil {
-		return File{}, fmt.Errorf("open preset file %s: %w", v.FileName, err)
+		return File{}, fmt.Errorf("프리셋 파일 %s 열기 실패: %w", v.FileName, err)
 	}
 	return File{Content: content, ModTime: modTime, BaseName: baseName, SHA256: v.SHA256}, nil
 }

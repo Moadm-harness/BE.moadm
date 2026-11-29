@@ -36,7 +36,7 @@ func (h *PresetReviewHandler) List(w http.ResponseWriter, r *http.Request) {
 		}
 		status = s
 	}
-	page, err := pageFrom(r)
+	page, err := pageFromQuery(q)
 	if err != nil {
 		httpx.RespondError(w, r, h.log, err)
 		return

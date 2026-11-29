@@ -24,7 +24,7 @@ func NewPresetReviewUsecase(presets PresetRepository, files FileStore, c clock.C
 func (u *PresetReviewUsecase) List(ctx context.Context, status preset.Status, page preset.Page) ([]preset.Version, *preset.Cursor, error) {
 	items, err := u.presets.ListVersions(ctx, status, peek(page))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("심사 버전 목록 조회 실패: %w", err)
 	}
 	items, next := pageOf(items, page.Limit, func(v preset.Version) preset.Cursor { return preset.Cursor{CreatedAt: v.CreatedAt, ID: v.ID} })
 	return items, next, nil
@@ -34,7 +34,7 @@ func (u *PresetReviewUsecase) List(ctx context.Context, status preset.Status, pa
 func (u *PresetReviewUsecase) Approve(ctx context.Context, reviewerID, versionID string) (preset.Version, error) {
 	v, err := u.presets.ApproveVersion(ctx, versionID, reviewerID, u.clock.Now())
 	if err != nil {
-		return preset.Version{}, fmt.Errorf("approve version: %w", err)
+		return preset.Version{}, fmt.Errorf("버전 승인 실패: %w", err)
 	}
 	return v, nil
 }
@@ -43,7 +43,7 @@ func (u *PresetReviewUsecase) Approve(ctx context.Context, reviewerID, versionID
 func (u *PresetReviewUsecase) Reject(ctx context.Context, reviewerID, versionID string, reason preset.RejectReason) (preset.Version, error) {
 	v, err := u.presets.RejectVersion(ctx, versionID, reviewerID, reason.String(), u.clock.Now())
 	if err != nil {
-		return preset.Version{}, fmt.Errorf("reject version: %w", err)
+		return preset.Version{}, fmt.Errorf("버전 반려 실패: %w", err)
 	}
 	return v, nil
 }
@@ -52,7 +52,7 @@ func (u *PresetReviewUsecase) Reject(ctx context.Context, reviewerID, versionID 
 func (u *PresetReviewUsecase) File(ctx context.Context, versionID string) (File, error) {
 	v, err := u.presets.FindReviewVersion(ctx, versionID)
 	if err != nil {
-		return File{}, err
+		return File{}, fmt.Errorf("심사용 버전 조회 실패: %w", err)
 	}
 	return openFile(u.files, v, v.ID)
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log/slog"
 	"net/http"
 	"time"
 
@@ -25,8 +24,7 @@ const (
 	maxSubmissionParts = 10
 	maxTextPartBytes   = 64 << 10
 
-	submitTimeout        = 120 * time.Second
-	downloadWriteTimeout = 10 * time.Minute
+	submitTimeout = 120 * time.Second
 )
 
 type stageFunc func(ctx context.Context, r io.Reader) (preset.StagedFile, error)
@@ -166,27 +164,8 @@ func (t *readTracker) Read(p []byte) (int, error) {
 }
 
 func bodyError(err error) error {
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
+	if isTooLarge(err) {
 		return preset.ErrFileTooLarge
 	}
 	return httpx.ErrInvalidRequest
-}
-
-// Why: the server's 10s read and 15s write limits are too short for a 50MB transfer, so only these handlers get longer ones.
-func extendDeadlines(w http.ResponseWriter, r *http.Request, log *slog.Logger, read, write time.Duration) {
-	rc := http.NewResponseController(w)
-	now := time.Now()
-	if read > 0 {
-		logDeadlineError(r, log, rc.SetReadDeadline(now.Add(read)))
-	}
-	if write > 0 {
-		logDeadlineError(r, log, rc.SetWriteDeadline(now.Add(write)))
-	}
-}
-
-func logDeadlineError(r *http.Request, log *slog.Logger, err error) {
-	if err != nil && !errors.Is(err, http.ErrNotSupported) {
-		log.WarnContext(r.Context(), "extend connection deadline", "path", r.URL.Path, "error", err)
-	}
 }

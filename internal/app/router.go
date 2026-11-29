@@ -82,10 +82,9 @@ func newRouter(rt routes, log *slog.Logger) (http.Handler, func(*http.Request) i
 		patternPaddleWebhook: webhookBodyLimit,
 	}
 	limitFor := func(r *http.Request) int64 {
-		if _, pattern := mux.Handler(r); pattern != "" {
-			if limit, ok := limits[pattern]; ok {
-				return limit
-			}
+		_, pattern := mux.Handler(r)
+		if limit, ok := limits[pattern]; ok {
+			return limit
 		}
 		return defaultBodyLimit
 	}

@@ -1,7 +1,6 @@
 package rest
 
 import (
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -27,8 +26,7 @@ func NewWebhookHandler(webhooks *usecase.PaymentWebhookUsecase, log *slog.Logger
 func (h *WebhookHandler) Paddle(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
+		if isTooLarge(err) {
 			err = httpx.ErrWebhookTooLarge
 		} else {
 			err = httpx.ErrInvalidRequest

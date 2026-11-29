@@ -60,7 +60,7 @@ func (u *PurchaseUsecase) Create(ctx context.Context, buyerID, presetID string) 
 func (u *PurchaseUsecase) attempt(ctx context.Context, id, buyerID, presetID string) (purchase.Purchase, bool, error) {
 	pr, err := u.presets.FindPublic(ctx, presetID)
 	if err != nil {
-		return purchase.Purchase{}, false, err
+		return purchase.Purchase{}, false, fmt.Errorf("구매할 프리셋 조회 실패: %w", err)
 	}
 	if pr.SellerID == buyerID {
 		return purchase.Purchase{}, false, purchase.ErrOwnPreset
@@ -92,14 +92,14 @@ func (u *PurchaseUsecase) attempt(ctx context.Context, id, buyerID, presetID str
 		}
 		return purchase.Purchase{}, false, &retryPurchase{final: errActiveVanished}
 	}
-	return purchase.Purchase{}, false, fmt.Errorf("save purchase: %w", err)
+	return purchase.Purchase{}, false, fmt.Errorf("구매 저장 실패: %w", err)
 }
 
 func (u *PurchaseUsecase) active(ctx context.Context, presetID, buyerID string) (purchase.Purchase, bool, error) {
 	p, found, err := u.purchases.FindActive(ctx, presetID, buyerID)
 	switch {
 	case err != nil:
-		return purchase.Purchase{}, false, fmt.Errorf("find active purchase: %w", err)
+		return purchase.Purchase{}, false, fmt.Errorf("진행 중인 구매 조회 실패: %w", err)
 	case !found:
 		return purchase.Purchase{}, false, nil
 	case p.Status == purchase.StatusPaid:
@@ -112,7 +112,7 @@ func (u *PurchaseUsecase) active(ctx context.Context, presetID, buyerID string) 
 func (u *PurchaseUsecase) ListMine(ctx context.Context, buyerID string, page preset.Page) ([]purchase.Purchase, *preset.Cursor, error) {
 	items, err := u.purchases.ListByBuyer(ctx, buyerID, peek(page))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("내 구매 목록 조회 실패: %w", err)
 	}
 	items, next := pageOf(items, page.Limit, func(p purchase.Purchase) preset.Cursor { return preset.Cursor{CreatedAt: p.CreatedAt, ID: p.ID} })
 	return items, next, nil

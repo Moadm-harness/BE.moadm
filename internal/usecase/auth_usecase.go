@@ -99,7 +99,7 @@ func (u *AuthUsecase) Authenticate(ctx context.Context, raw string) (string, err
 func (u *AuthUsecase) IsAdmin(ctx context.Context, accountID string) (bool, error) {
 	admin, err := u.accounts.IsAdmin(ctx, accountID)
 	if err != nil {
-		return false, fmt.Errorf("check operator: %w", err)
+		return false, fmt.Errorf("운영자 확인 실패: %w", err)
 	}
 	return admin, nil
 }

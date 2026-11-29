@@ -37,7 +37,7 @@ func (u *PaymentWebhookUsecase) Handle(ctx context.Context, signature string, ra
 	}
 	outcome, err := u.purchases.ApplyPaymentEvent(ctx, ev, u.clock.Now())
 	if err != nil {
-		return WebhookResult{}, fmt.Errorf("apply payment event %s: %w", ev.ID, err)
+		return WebhookResult{}, fmt.Errorf("결제 이벤트 %s 반영 실패: %w", ev.ID, err)
 	}
 	return WebhookResult{Event: ev, Outcome: outcome}, nil
 }

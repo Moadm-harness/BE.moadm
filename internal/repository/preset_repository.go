@@ -20,7 +20,8 @@ const (
 	latestVersionJoin = `JOIN preset_versions v ON v.id = (
 	     SELECT lv.id FROM preset_versions lv WHERE lv.preset_id = p.id ORDER BY lv.created_at DESC, lv.rowid DESC LIMIT 1)`
 
-	selectDetail = `SELECT ` + presetColumns + `, ` + versionColumns + ` FROM presets p ` + latestVersionJoin
+	selectDetail     = `SELECT ` + presetColumns + `, ` + versionColumns + ` FROM presets p ` + latestVersionJoin
+	selectDetailByID = selectDetail + ` WHERE p.id = ?`
 
 	listPublicFirst = `SELECT ` + presetColumns + ` FROM presets p WHERE ` + publicFilter + `
 	     ORDER BY p.created_at DESC, p.id DESC LIMIT ?`
@@ -90,13 +91,12 @@ func (r *PresetRepository) InsertVersion(ctx context.Context, sellerID string, v
 		return preset.Detail{}, fmt.Errorf("check preset for version: %w", err)
 	}
 	if n == 0 {
-		err = preset.ErrNotFound
-		return preset.Detail{}, err
+		return preset.Detail{}, preset.ErrNotFound
 	}
 	if err = insertVersion(ctx, tx, v); err != nil {
 		return preset.Detail{}, err
 	}
-	d, err := scanDetail(tx.QueryRowContext(ctx, selectDetail+` WHERE p.id = ?`, v.PresetID))
+	d, err := scanDetail(tx.QueryRowContext(ctx, selectDetailByID, v.PresetID))
 	if err != nil {
 		return preset.Detail{}, err
 	}
@@ -129,7 +129,7 @@ func (r *PresetRepository) Update(ctx context.Context, id, sellerID string, ch p
 	if err = changedOne(ctx, tx, res, err, id, sellerID); err != nil {
 		return preset.Detail{}, err
 	}
-	d, err := scanDetail(tx.QueryRowContext(ctx, selectDetail+` WHERE p.id = ?`, id))
+	d, err := scanDetail(tx.QueryRowContext(ctx, selectDetailByID, id))
 	if err != nil {
 		return preset.Detail{}, err
 	}
@@ -179,8 +179,7 @@ func (r *PresetRepository) review(ctx context.Context, versionID, reviewerID str
 	var presetID string
 	err = tx.QueryRowContext(ctx, reviewUpdateSQL, string(status), nullable(reason), reviewerID, stamp, versionID).Scan(&presetID)
 	if errors.Is(err, sql.ErrNoRows) {
-		err = reviewMiss(ctx, tx, versionID)
-		return preset.Version{}, err
+		return preset.Version{}, reviewMiss(ctx, tx, versionID)
 	}
 	if err != nil {
 		return preset.Version{}, fmt.Errorf("review version: %w", err)
@@ -236,13 +235,7 @@ func (r *PresetRepository) FindVersionOf(ctx context.Context, presetID, versionI
 
 // ListPublic returns public presets, newest first.
 func (r *PresetRepository) ListPublic(ctx context.Context, page preset.Page) ([]preset.Preset, error) {
-	var rows *sql.Rows
-	var err error
-	if page.After == nil {
-		rows, err = r.db.QueryContext(ctx, listPublicFirst, page.Limit)
-	} else {
-		rows, err = r.db.QueryContext(ctx, listPublicAfter, clock.Format(page.After.CreatedAt), page.After.ID, page.Limit)
-	}
+	rows, err := queryPage(ctx, r.db, listPublicFirst, listPublicAfter, page)
 	if err != nil {
 		return nil, fmt.Errorf("list public presets: %w", err)
 	}
@@ -251,13 +244,7 @@ func (r *PresetRepository) ListPublic(ctx context.Context, page preset.Page) ([]
 
 // ListBySeller returns the seller's presets that are not deleted, newest first, each with its newest version.
 func (r *PresetRepository) ListBySeller(ctx context.Context, sellerID string, page preset.Page) ([]preset.Detail, error) {
-	var rows *sql.Rows
-	var err error
-	if page.After == nil {
-		rows, err = r.db.QueryContext(ctx, listSellerFirst, sellerID, page.Limit)
-	} else {
-		rows, err = r.db.QueryContext(ctx, listSellerAfter, sellerID, clock.Format(page.After.CreatedAt), page.After.ID, page.Limit)
-	}
+	rows, err := queryPage(ctx, r.db, listSellerFirst, listSellerAfter, page, sellerID)
 	if err != nil {
 		return nil, fmt.Errorf("list seller presets: %w", err)
 	}
@@ -266,13 +253,7 @@ func (r *PresetRepository) ListBySeller(ctx context.Context, sellerID string, pa
 
 // ListVersions returns versions with status whose preset is not deleted, newest first.
 func (r *PresetRepository) ListVersions(ctx context.Context, status preset.Status, page preset.Page) ([]preset.Version, error) {
-	var rows *sql.Rows
-	var err error
-	if page.After == nil {
-		rows, err = r.db.QueryContext(ctx, listVersionsFirst, string(status), page.Limit)
-	} else {
-		rows, err = r.db.QueryContext(ctx, listVersionsAfter, string(status), clock.Format(page.After.CreatedAt), page.After.ID, page.Limit)
-	}
+	rows, err := queryPage(ctx, r.db, listVersionsFirst, listVersionsAfter, page, string(status))
 	if err != nil {
 		return nil, fmt.Errorf("list preset versions: %w", err)
 	}
@@ -335,6 +316,14 @@ func reviewMiss(ctx context.Context, tx *sql.Tx, versionID string) error {
 		return preset.ErrVersionNotFound
 	}
 	return preset.ErrVersionNotPending
+}
+
+// Why: the first page and the next pages use two fixed SQL strings; the bind order is lead args, then the cursor, then the limit.
+func queryPage(ctx context.Context, db *sql.DB, firstSQL, afterSQL string, page preset.Page, lead ...any) (*sql.Rows, error) {
+	if page.After == nil {
+		return db.QueryContext(ctx, firstSQL, append(lead, page.Limit)...)
+	}
+	return db.QueryContext(ctx, afterSQL, append(lead, clock.Format(page.After.CreatedAt), page.After.ID, page.Limit)...)
 }
 
 func collect[T any](rows *sql.Rows, scan func(rowScanner) (T, error)) ([]T, error) {

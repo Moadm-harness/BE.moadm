@@ -88,13 +88,7 @@ func (r *PurchaseRepository) HasPaid(ctx context.Context, buyerID, presetID stri
 
 // ListByBuyer returns the buyer's purchases in every state, newest first.
 func (r *PurchaseRepository) ListByBuyer(ctx context.Context, buyerID string, page preset.Page) ([]purchase.Purchase, error) {
-	var rows *sql.Rows
-	var err error
-	if page.After == nil {
-		rows, err = r.db.QueryContext(ctx, listPurchasesFirst, buyerID, page.Limit)
-	} else {
-		rows, err = r.db.QueryContext(ctx, listPurchasesAfter, buyerID, clock.Format(page.After.CreatedAt), page.After.ID, page.Limit)
-	}
+	rows, err := queryPage(ctx, r.db, listPurchasesFirst, listPurchasesAfter, page, buyerID)
 	if err != nil {
 		return nil, fmt.Errorf("list purchases: %w", err)
 	}

@@ -86,7 +86,7 @@ func (u *PresetUsecase) Create(ctx context.Context, sellerID string, in NewPrese
 	}
 	if err := u.presets.InsertWithVersion(ctx, p, v); err != nil {
 		staged.Discard()
-		return preset.Detail{}, fmt.Errorf("save preset: %w", err)
+		return preset.Detail{}, fmt.Errorf("프리셋 저장 실패: %w", err)
 	}
 	return preset.Detail{Preset: p, Latest: v}, nil
 }
@@ -95,7 +95,7 @@ func (u *PresetUsecase) Create(ctx context.Context, sellerID string, in NewPrese
 func (u *PresetUsecase) CheckSubmittable(ctx context.Context, sellerID, presetID string) error {
 	p, err := u.presets.FindByID(ctx, presetID)
 	if err != nil {
-		return fmt.Errorf("find preset for version: %w", err)
+		return fmt.Errorf("버전 제출용 프리셋 조회 실패: %w", err)
 	}
 	switch {
 	case p.Deleted:
@@ -105,7 +105,7 @@ func (u *PresetUsecase) CheckSubmittable(ctx context.Context, sellerID, presetID
 	}
 	pending, err := u.presets.HasPendingVersion(ctx, presetID)
 	if err != nil {
-		return err
+		return fmt.Errorf("심사 대기 버전 확인 실패: %w", err)
 	}
 	if pending {
 		return preset.ErrVersionPending
@@ -126,7 +126,7 @@ func (u *PresetUsecase) SubmitVersion(ctx context.Context, sellerID, presetID st
 	d, err := u.presets.InsertVersion(ctx, sellerID, v)
 	if err != nil {
 		staged.Discard()
-		return preset.Detail{}, fmt.Errorf("save preset version: %w", err)
+		return preset.Detail{}, fmt.Errorf("프리셋 버전 저장 실패: %w", err)
 	}
 	return d, nil
 }
@@ -136,7 +136,7 @@ func (u *PresetUsecase) Update(ctx context.Context, sellerID, presetID string, c
 	ch.UpdatedAt = u.clock.Now()
 	d, err := u.presets.Update(ctx, presetID, sellerID, ch)
 	if err != nil {
-		return preset.Detail{}, fmt.Errorf("update preset: %w", err)
+		return preset.Detail{}, fmt.Errorf("프리셋 수정 실패: %w", err)
 	}
 	return d, nil
 }
@@ -144,7 +144,7 @@ func (u *PresetUsecase) Update(ctx context.Context, sellerID, presetID string, c
 // Delete hides the preset. Buyers who paid keep their downloads.
 func (u *PresetUsecase) Delete(ctx context.Context, sellerID, presetID string) error {
 	if err := u.presets.SoftDelete(ctx, presetID, sellerID, u.clock.Now()); err != nil {
-		return fmt.Errorf("delete preset: %w", err)
+		return fmt.Errorf("프리셋 삭제 실패: %w", err)
 	}
 	return nil
 }
@@ -153,7 +153,7 @@ func (u *PresetUsecase) Delete(ctx context.Context, sellerID, presetID string) e
 func (u *PresetUsecase) ListPublic(ctx context.Context, page preset.Page) ([]preset.Preset, *preset.Cursor, error) {
 	items, err := u.presets.ListPublic(ctx, peek(page))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("공개 프리셋 목록 조회 실패: %w", err)
 	}
 	items, next := pageOf(items, page.Limit, func(p preset.Preset) preset.Cursor { return preset.Cursor{CreatedAt: p.CreatedAt, ID: p.ID} })
 	return items, next, nil
@@ -161,14 +161,18 @@ func (u *PresetUsecase) ListPublic(ctx context.Context, page preset.Page) ([]pre
 
 // GetPublic returns a public preset, otherwise preset.ErrNotFound.
 func (u *PresetUsecase) GetPublic(ctx context.Context, presetID string) (preset.Preset, error) {
-	return u.presets.FindPublic(ctx, presetID)
+	p, err := u.presets.FindPublic(ctx, presetID)
+	if err != nil {
+		return preset.Preset{}, fmt.Errorf("공개 프리셋 조회 실패: %w", err)
+	}
+	return p, nil
 }
 
 // ListMine returns a page of the seller's presets with their newest versions.
 func (u *PresetUsecase) ListMine(ctx context.Context, sellerID string, page preset.Page) ([]preset.Detail, *preset.Cursor, error) {
 	items, err := u.presets.ListBySeller(ctx, sellerID, peek(page))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("내 프리셋 목록 조회 실패: %w", err)
 	}
 	items, next := pageOf(items, page.Limit, func(d preset.Detail) preset.Cursor { return preset.Cursor{CreatedAt: d.CreatedAt, ID: d.ID} })
 	return items, next, nil
@@ -196,7 +200,7 @@ func (u *PresetUsecase) newVersion(presetID string, src Source, staged preset.St
 	}
 	if err := staged.Commit(v.FileName); err != nil {
 		staged.Discard()
-		return preset.Version{}, fmt.Errorf("commit preset file: %w", err)
+		return preset.Version{}, fmt.Errorf("프리셋 파일 확정 실패: %w", err)
 	}
 	return v, nil
 }
@@ -236,12 +240,12 @@ func (u *PresetUsecase) fetchRepo(ctx context.Context, src preset.RepoSource) (p
 	defer release()
 	body, err := u.fetcher.Fetch(ctx, src)
 	if err != nil {
-		return nil, fmt.Errorf("fetch repository: %w", err)
+		return nil, fmt.Errorf("저장소 내려받기 실패: %w", err)
 	}
 	staged, err := u.files.Stage(ctx, body, u.maxBytes)
 	_ = body.Close()
 	if err != nil {
-		return nil, fmt.Errorf("stage repository archive: %w", err)
+		return nil, fmt.Errorf("저장소 압축 파일 임시 저장 실패: %w", err)
 	}
 	if err := preset.ValidateArchive(staged.ReaderAt(), staged.Size()); err != nil {
 		staged.Discard()
@@ -254,7 +258,7 @@ func (u *PresetUsecase) enter(ctx context.Context) (func(), error) {
 	waitCtx, cancel := context.WithTimeout(ctx, u.gate.Wait)
 	defer cancel()
 	if err := u.gate.Limiter.Acquire(waitCtx); err != nil {
-		return nil, waitError(fmt.Errorf("wait for archive slot: %w", err))
+		return nil, waitError(fmt.Errorf("압축 검사 슬롯 대기 실패: %w", err))
 	}
 	return u.gate.Limiter.Release, nil
 }

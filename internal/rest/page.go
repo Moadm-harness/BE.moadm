@@ -33,6 +33,10 @@ func pageFrom(r *http.Request) (preset.Page, error) {
 	if err != nil {
 		return preset.Page{}, err
 	}
+	return pageFromQuery(q)
+}
+
+func pageFromQuery(q url.Values) (preset.Page, error) {
 	page := preset.Page{Limit: defaultPageLimit}
 	if q.Has("limit") {
 		n, err := strconv.Atoi(q.Get("limit"))
