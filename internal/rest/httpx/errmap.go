@@ -39,6 +39,7 @@ var errorTable = []struct {
 	{usecase.ErrInvalidCredentials, errorSpec{http.StatusUnauthorized, "INVALID_CREDENTIALS", "이메일 또는 비밀번호가 올바르지 않습니다."}},
 	{usecase.ErrUnauthorized, errorSpec{http.StatusUnauthorized, "UNAUTHORIZED", "로그인이 필요합니다."}},
 	{usecase.ErrInvalidAccountKey, errorSpec{http.StatusUnauthorized, "INVALID_ACCOUNT_KEY", "계정의 키가 올바르지 않습니다."}},
+	{usecase.ErrForbidden, errorSpec{http.StatusForbidden, "FORBIDDEN", "이 요청을 할 권한이 없습니다."}},
 	{kit.ErrNotFound, errorSpec{http.StatusNotFound, "KIT_NOT_FOUND", "Kit을 찾을 수 없습니다."}},
 	{account.ErrEmailTaken, errorSpec{http.StatusConflict, "EMAIL_ALREADY_EXISTS", "이미 가입한 이메일입니다."}},
 	{kit.ErrLimitExceeded, errorSpec{http.StatusConflict, "KIT_LIMIT_EXCEEDED", "Kit은 계정당 50개까지 저장할 수 있습니다."}},

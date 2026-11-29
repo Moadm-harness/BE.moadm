@@ -29,8 +29,6 @@ const DefaultBcryptCost = 12
 // DefaultHashWaitTimeout is how long a request waits for a free bcrypt slot before SERVICE_BUSY.
 const DefaultHashWaitTimeout = 5 * time.Second
 
-const maxBodyBytes = 64 << 10
-
 // Options holds dependencies that tests can replace.
 type Options struct {
 	Survey          *survey.Survey
@@ -76,7 +74,6 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 		requireJWT: middleware.RequireJWT(authUsecase, log),
 		requireKey: middleware.RequireAccountKey(connUsecase, log),
 	}, log)
-	h = middleware.BodyLimit(maxBodyBytes)(h)
 	h = middleware.CORS(cfg.CORSAllowedOrigins)(h)
 	h = middleware.SecurityHeaders(h)
 	h = middleware.Recover(log)(h)

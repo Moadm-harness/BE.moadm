@@ -16,6 +16,7 @@ type AccountRepository interface {
 	Create(ctx context.Context, a account.Account) error
 	FindByEmail(ctx context.Context, email string) (account.Account, error)
 	Exists(ctx context.Context, id string) (bool, error)
+	IsAdmin(ctx context.Context, id string) (bool, error)
 }
 
 // KitRepository stores kits. Every lookup is scoped to the owning account.

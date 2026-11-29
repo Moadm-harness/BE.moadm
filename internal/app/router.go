@@ -9,6 +9,8 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/rest/middleware"
 )
 
+const defaultBodyLimit = 64 << 10
+
 type routes struct {
 	auth       *rest.AuthHandler
 	survey     *rest.SurveyHandler
@@ -39,7 +41,7 @@ func newRouter(rt routes, log *slog.Logger) http.Handler {
 	mux.Handle("POST /v1/account/key", secretJWT(rt.connection.RotateKey))
 	mux.Handle("DELETE /v1/account/key", jwt(rt.connection.RevokeKey))
 	mux.Handle("GET /v1/remote/kits/{kitId}", middleware.NoStore(rt.requireKey(http.HandlerFunc(rt.remote.Get))))
-	return jsonFallback(mux, log)
+	return jsonFallback(mux, map[string]int64{}, log)
 }
 
 func healthz(w http.ResponseWriter, _ *http.Request) {
@@ -47,11 +49,15 @@ func healthz(w http.ResponseWriter, _ *http.Request) {
 }
 
 // Why: a "/" catch-all would turn every 405 into 404, so the mux's own 404/405 answer is rewritten as JSON instead.
-func jsonFallback(mux *http.ServeMux, log *slog.Logger) http.Handler {
+func jsonFallback(mux *http.ServeMux, limits map[string]int64, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h, pattern := mux.Handler(r)
 		if pattern != "" {
-			mux.ServeHTTP(w, r)
+			limit, ok := limits[pattern]
+			if !ok {
+				limit = defaultBodyLimit
+			}
+			middleware.BodyLimit(limit)(mux).ServeHTTP(w, r)
 			return
 		}
 		rec := &headerRecorder{header: http.Header{}}
