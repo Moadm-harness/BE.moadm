@@ -5,7 +5,24 @@ import (
 	"testing"
 
 	"github.com/Moadm-harness/BE.moadm/internal/app"
+	"github.com/Moadm-harness/BE.moadm/internal/paddle"
 )
+
+// marketplaceEnv is validEnv with every Paddle value that paid purchases need.
+func marketplaceEnv(changes map[string]string) map[string]string {
+	env := validEnv()
+	env["MOADM_PADDLE_API_KEY"] = strings.Repeat("p", 40)
+	env["MOADM_PADDLE_ALLOWED_PRICE_IDS"] = "pri_a"
+	env["MOADM_PADDLE_WEBHOOK_SECRET"] = strings.Repeat("w", 40)
+	for k, v := range changes {
+		if v == "" {
+			delete(env, k)
+			continue
+		}
+		env[k] = v
+	}
+	return env
+}
 
 func TestLoadConfig_MarketplaceDefaults(t *testing.T) {
 	cfg, err := app.LoadConfig(lookupFrom(validEnv()))
@@ -15,74 +32,69 @@ func TestLoadConfig_MarketplaceDefaults(t *testing.T) {
 	if cfg.StorageDir != "./data/files" {
 		t.Errorf("StorageDir = %q, want ./data/files", cfg.StorageDir)
 	}
-	if cfg.PaddleAPIBase != "https://api.paddle.com" {
-		t.Errorf("PaddleAPIBase = %q, want https://api.paddle.com", cfg.PaddleAPIBase)
+	if cfg.PaddleAPIKey != "" || cfg.PaddleWebhookSecret != "" {
+		t.Errorf("Paddle values are set without any Paddle setting")
+	}
+
+	cfg, err = app.LoadConfig(lookupFrom(marketplaceEnv(nil)))
+	if err != nil {
+		t.Fatalf("LoadConfig(marketplace env) error = %v", err)
 	}
 	if cfg.PaddleAPIKey != strings.Repeat("p", 40) || cfg.PaddleWebhookSecret != strings.Repeat("w", 40) {
 		t.Errorf("Paddle secrets were not loaded as given")
 	}
+	if got := cfg.PaddleAPIBaseURL(); got != paddle.SandboxBaseURL {
+		t.Errorf("PaddleAPIBaseURL = %q, want the sandbox default %s", got, paddle.SandboxBaseURL)
+	}
 }
 
 func TestLoadConfig_MarketplaceAccepted(t *testing.T) {
-	cases := map[string]struct{ key, value, want string }{
-		"storage_dir":          {"MOADM_STORAGE_DIR", "/var/lib/moadm/files", "/var/lib/moadm/files"},
-		"sandbox_api":          {"MOADM_PADDLE_API_BASE", "https://sandbox-api.paddle.com", "https://sandbox-api.paddle.com"},
-		"trailing_slash":       {"MOADM_PADDLE_API_BASE", "https://sandbox-api.paddle.com/", "https://sandbox-api.paddle.com"},
-		"loopback_http":        {"MOADM_PADDLE_API_BASE", "http://127.0.0.1:8090", "http://127.0.0.1:8090"},
-		"localhost_http":       {"MOADM_PADDLE_API_BASE", "http://localhost:8090", "http://localhost:8090"},
-		"ipv6_loopback_http":   {"MOADM_PADDLE_API_BASE", "http://[::1]:8090", "http://[::1]:8090"},
-		"short_paddle_api_key": {"MOADM_PADDLE_API_KEY", "pdl_short", "pdl_short"},
+	storageDir := func(c app.Config) string { return c.StorageDir }
+	apiBase := func(c app.Config) string { return c.PaddleAPIBaseURL() }
+	apiKey := func(c app.Config) string { return c.PaddleAPIKey }
+	webhookSecret := func(c app.Config) string { return c.PaddleWebhookSecret }
+	cases := map[string]struct {
+		changes map[string]string
+		got     func(app.Config) string
+		want    string
+	}{
+		"storage_dir":             {map[string]string{"MOADM_STORAGE_DIR": "/var/lib/moadm/files"}, storageDir, "/var/lib/moadm/files"},
+		"production_env":          {map[string]string{"MOADM_PADDLE_ENV": "production"}, apiBase, paddle.ProductionBaseURL},
+		"sandbox_env":             {map[string]string{"MOADM_PADDLE_ENV": "sandbox"}, apiBase, paddle.SandboxBaseURL},
+		"loopback_base_url":       {map[string]string{"MOADM_PADDLE_BASE_URL": "http://127.0.0.1:8090"}, apiBase, "http://127.0.0.1:8090"},
+		"short_paddle_api_key":    {map[string]string{"MOADM_PADDLE_API_KEY": "pdl_short"}, apiKey, "pdl_short"},
+		"api_key_missing":         {map[string]string{"MOADM_PADDLE_API_KEY": ""}, apiKey, ""},
+		"webhook_secret_missing":  {map[string]string{"MOADM_PADDLE_WEBHOOK_SECRET": ""}, webhookSecret, ""},
+		"removed_api_base_unused": {map[string]string{"MOADM_PADDLE_API_BASE": "http://api.paddle.com"}, apiBase, paddle.SandboxBaseURL},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			env := validEnv()
-			env[tc.key] = tc.value
-			cfg, err := app.LoadConfig(lookupFrom(env))
+			cfg, err := app.LoadConfig(lookupFrom(marketplaceEnv(tc.changes)))
 			if err != nil {
-				t.Fatalf("LoadConfig(%s=%q) error = %v", tc.key, tc.value, err)
+				t.Fatalf("LoadConfig(%v) error = %v", tc.changes, err)
 			}
-			got := map[string]string{
-				"MOADM_STORAGE_DIR":     cfg.StorageDir,
-				"MOADM_PADDLE_API_BASE": cfg.PaddleAPIBase,
-				"MOADM_PADDLE_API_KEY":  cfg.PaddleAPIKey,
-			}[tc.key]
-			if got != tc.want {
-				t.Errorf("%s = %q, want %q", tc.key, got, tc.want)
+			if got := tc.got(cfg); got != tc.want {
+				t.Errorf("value = %q, want %q", got, tc.want)
 			}
 		})
 	}
 }
 
 func TestLoadConfig_MarketplaceRejected(t *testing.T) {
-	cases := []struct {
-		name   string
-		key    string
-		value  string
-		remove bool
-	}{
-		{name: "paddle_api_key_missing", key: "MOADM_PADDLE_API_KEY", remove: true},
-		{name: "paddle_api_key_blank", key: "MOADM_PADDLE_API_KEY", value: "   "},
-		{name: "paddle_api_key_change_me", key: "MOADM_PADDLE_API_KEY", value: "CHANGE_ME_paddle_api_key"},
-		{name: "webhook_secret_missing", key: "MOADM_PADDLE_WEBHOOK_SECRET", remove: true},
-		{name: "webhook_secret_31_bytes", key: "MOADM_PADDLE_WEBHOOK_SECRET", value: strings.Repeat("w", 31)},
-		{name: "webhook_secret_change_me", key: "MOADM_PADDLE_WEBHOOK_SECRET", value: "CHANGE_ME_" + strings.Repeat("w", 40)},
-		{name: "api_base_plain_http_remote", key: "MOADM_PADDLE_API_BASE", value: "http://api.paddle.com"},
-		{name: "api_base_not_url", key: "MOADM_PADDLE_API_BASE", value: "api.paddle.com"},
-		{name: "api_base_ftp", key: "MOADM_PADDLE_API_BASE", value: "ftp://api.paddle.com"},
-		{name: "api_base_userinfo", key: "MOADM_PADDLE_API_BASE", value: "https://user:pass@api.paddle.com"},
-		{name: "api_base_query", key: "MOADM_PADDLE_API_BASE", value: "https://api.paddle.com?x=1"},
-		{name: "api_base_fragment", key: "MOADM_PADDLE_API_BASE", value: "https://api.paddle.com#x"},
+	cases := map[string]map[string]string{
+		"webhook_secret_31_bytes":           {"MOADM_PADDLE_WEBHOOK_SECRET": strings.Repeat("w", 31)},
+		"webhook_secret_change_me":          {"MOADM_PADDLE_WEBHOOK_SECRET": "CHANGE_ME_" + strings.Repeat("w", 40)},
+		"weak_webhook_secret_without_key":   {"MOADM_PADDLE_API_KEY": "", "MOADM_PADDLE_WEBHOOK_SECRET": strings.Repeat("w", 31)},
+		"paddle_env_unknown":                {"MOADM_PADDLE_ENV": "live"},
+		"base_url_not_url":                  {"MOADM_PADDLE_BASE_URL": "api.paddle.com"},
+		"base_url_ftp":                      {"MOADM_PADDLE_BASE_URL": "ftp://api.paddle.com"},
+		"base_url_plain_http_in_production": {"MOADM_PADDLE_ENV": "production", "MOADM_PADDLE_BASE_URL": "http://127.0.0.1:8090"},
+		"api_key_without_allowed_price_ids": {"MOADM_PADDLE_ALLOWED_PRICE_IDS": ""},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			env := validEnv()
-			if tc.remove {
-				delete(env, tc.key)
-			} else {
-				env[tc.key] = tc.value
-			}
-			if _, err := app.LoadConfig(lookupFrom(env)); err == nil {
-				t.Errorf("LoadConfig accepted %s=%q", tc.key, tc.value)
+	for name, changes := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := app.LoadConfig(lookupFrom(marketplaceEnv(changes))); err == nil {
+				t.Errorf("LoadConfig accepted %v", changes)
 			}
 		})
 	}

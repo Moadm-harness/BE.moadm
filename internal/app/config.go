@@ -8,15 +8,12 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
-
-	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 )
 
 const (
 	defaultPort          = 8080
 	defaultDBPath        = "./data/moadm.db"
 	defaultStorageDir    = "./data/files"
-	defaultPaddleAPIBase = "https://api.paddle.com"
 	minSecretBytes       = 32
 	placeholderPrefix    = "CHANGE_ME_"
 	envPort              = "MOADM_PORT"
@@ -26,9 +23,7 @@ const (
 	envPublicBaseURL     = "MOADM_PUBLIC_BASE_URL"
 	envAllowedOrigins    = "MOADM_CORS_ALLOWED_ORIGINS"
 	envStorageDir        = "MOADM_STORAGE_DIR"
-	envPaddleKeyName     = "MOADM_PADDLE_API_KEY"
 	envPaddleWebhookName = "MOADM_PADDLE_WEBHOOK_SECRET"
-	envPaddleAPIBase     = "MOADM_PADDLE_API_BASE"
 	corsWildcardMarker   = "*"
 )
 
@@ -41,9 +36,12 @@ type Config struct {
 	PublicBaseURL       string
 	CORSAllowedOrigins  []string
 	StorageDir          string
-	PaddleAPIKey        string
-	PaddleWebhookSecret string
-	PaddleAPIBase       string
+
+	PaddleAPIKey          string
+	PaddleEnv             string
+	PaddleBaseURL         string
+	PaddleAllowedPriceIDs []string
+	PaddleWebhookSecret   string
 }
 
 // LoadConfig reads and validates configuration through lookup.
@@ -54,7 +52,7 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 		return strings.TrimSpace(v)
 	}
 
-	cfg := Config{Port: defaultPort, DBPath: defaultDBPath, StorageDir: defaultStorageDir, PaddleAPIBase: defaultPaddleAPIBase}
+	cfg := Config{Port: defaultPort, DBPath: DBPath(lookup), StorageDir: defaultStorageDir}
 	if raw := get(envPort); raw != "" {
 		port, err := strconv.Atoi(raw)
 		if err != nil || port < 1 || port > 65535 {
@@ -62,9 +60,6 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 		} else {
 			cfg.Port = port
 		}
-	}
-	if raw := get(envDBPath); raw != "" {
-		cfg.DBPath = raw
 	}
 	if raw := get(envStorageDir); raw != "" {
 		cfg.StorageDir = raw
@@ -75,16 +70,6 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 	problems = append(problems, checkSecret(envJWTKeyName, cfg.JWTSecret), checkSecret(envEncryptionKeyName, cfg.KeyEncryptionSecret))
 	if cfg.JWTSecret != "" && cfg.JWTSecret == cfg.KeyEncryptionSecret {
 		problems = append(problems, fmt.Errorf("%s must differ from %s", envEncryptionKeyName, envJWTKeyName))
-	}
-
-	cfg.PaddleAPIKey = get(envPaddleKeyName)
-	cfg.PaddleWebhookSecret = get(envPaddleWebhookName)
-	problems = append(problems, checkRequired(envPaddleKeyName, cfg.PaddleAPIKey), checkSecret(envPaddleWebhookName, cfg.PaddleWebhookSecret))
-	if raw := get(envPaddleAPIBase); raw != "" {
-		cfg.PaddleAPIBase = strings.TrimRight(raw, "/")
-	}
-	if err := paddle.CheckAPIBase(cfg.PaddleAPIBase); err != nil {
-		problems = append(problems, fmt.Errorf("%s: %w", envPaddleAPIBase, err))
 	}
 
 	cfg.PublicBaseURL = get(envPublicBaseURL)
@@ -108,10 +93,26 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 		cfg.CORSAllowedOrigins = append(cfg.CORSAllowedOrigins, origin)
 	}
 
+	problems = append(problems, loadPaddle(get, &cfg)...)
+
+	// Why: the secret is optional, but a weak one would let anyone forge a payment webhook, so it stops the start.
+	cfg.PaddleWebhookSecret = get(envPaddleWebhookName)
+	if cfg.PaddleWebhookSecret != "" {
+		problems = append(problems, checkSecret(envPaddleWebhookName, cfg.PaddleWebhookSecret))
+	}
+
 	if err := errors.Join(problems...); err != nil {
 		return Config{}, fmt.Errorf("invalid configuration: %w", err)
 	}
 	return cfg, nil
+}
+
+// DBPath returns MOADM_DB_PATH from lookup, or the default path when it is empty.
+func DBPath(lookup func(string) (string, bool)) string {
+	if v, _ := lookup(envDBPath); strings.TrimSpace(v) != "" {
+		return strings.TrimSpace(v)
+	}
+	return defaultDBPath
 }
 
 // PlainHTTPOutsideLocalhost reports whether the public URL sends keys over plain HTTP to a remote host.
@@ -129,21 +130,13 @@ func (c Config) PlainHTTPOutsideLocalhost() bool {
 }
 
 func checkSecret(key, value string) error {
-	if err := checkRequired(key, value); err != nil {
-		return err
-	}
-	if len(value) < minSecretBytes {
-		return fmt.Errorf("%s must be at least %d bytes", key, minSecretBytes)
-	}
-	return nil
-}
-
-func checkRequired(key, value string) error {
 	switch {
 	case value == "":
 		return fmt.Errorf("%s is required", key)
 	case strings.HasPrefix(value, placeholderPrefix):
 		return fmt.Errorf("%s still has the %s placeholder value", key, placeholderPrefix)
+	case len(value) < minSecretBytes:
+		return fmt.Errorf("%s must be at least %d bytes", key, minSecretBytes)
 	}
 	return nil
 }

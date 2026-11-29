@@ -1,8 +1,10 @@
 secret/
 data/
+!internal/saasinfo/seed/data/
 .env
 *.db
 *.db-wal
 *.db-shm
 *.db-journal
 *.exe
+/bin/

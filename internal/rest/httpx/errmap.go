@@ -18,9 +18,16 @@ var (
 	ErrWebhookTooLarge  = errors.New("webhook payload too large")
 	ErrRouteNotFound    = errors.New("route not found")
 	ErrMethodNotAllowed = errors.New("method not allowed")
+
+	ErrSubscriptionRequired         = errors.New("subscription required")
+	ErrSubscriptionCheckUnavailable = errors.New("subscription check unavailable")
+	ErrSaaSInfoDisabled             = errors.New("saas info disabled")
 )
 
 const retryAfterSeconds = "5"
+
+// Why: the subscription verifier backs off Paddle for 30s after a failure, so retrying sooner gets the same 503.
+const subscriptionRetryAfterSeconds = "60"
 
 type errorSpec struct {
 	status  int
@@ -71,6 +78,9 @@ var errorTable = []struct {
 	{ErrRouteNotFound, errorSpec{http.StatusNotFound, "NOT_FOUND", "요청한 경로가 없습니다."}},
 	{ErrMethodNotAllowed, errorSpec{http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "이 경로에서 쓸 수 없는 메서드입니다."}},
 	{usecase.ErrServiceBusy, errorSpec{http.StatusServiceUnavailable, "SERVICE_BUSY", "요청이 많습니다. 잠시 후에 다시 시도하십시오."}},
+	{ErrSubscriptionRequired, errorSpec{http.StatusForbidden, "SUBSCRIPTION_REQUIRED", "SaaS Info를 쓰려면 허용된 구독이 필요합니다."}},
+	{ErrSubscriptionCheckUnavailable, errorSpec{http.StatusServiceUnavailable, "SUBSCRIPTION_CHECK_UNAVAILABLE", "구독을 확인할 수 없습니다. 잠시 후에 다시 시도하십시오."}},
+	{ErrSaaSInfoDisabled, errorSpec{http.StatusServiceUnavailable, "SAASINFO_DISABLED", "이 서버에서는 SaaS Info를 쓸 수 없습니다."}},
 }
 
 func lookupError(err error) (errorSpec, bool) {
@@ -80,4 +90,11 @@ func lookupError(err error) (errorSpec, bool) {
 		}
 	}
 	return internalError, false
+}
+
+func retryAfter(err error) string {
+	if errors.Is(err, ErrSubscriptionCheckUnavailable) {
+		return subscriptionRetryAfterSeconds
+	}
+	return retryAfterSeconds
 }

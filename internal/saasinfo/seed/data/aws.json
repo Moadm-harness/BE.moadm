@@ -1,0 +1,134 @@
+{
+  "id": "aws",
+  "name": "Amazon Web Services",
+  "category": "iaas",
+  "summary": "Amazon이 운영하는 세계 최대 규모의 퍼블릭 클라우드입니다. EC2·S3·RDS·Lambda·EKS 등 150개 이상의 서비스를 사용량 기반으로 제공하고, 서울 리전(ap-northeast-2)을 운영합니다.",
+  "website": "https://aws.amazon.com",
+  "pricing_summary": "서비스별 사용량 기반 종량 과금이며 선불 정액제는 없습니다. 장기 사용은 예약 인스턴스·Savings Plans로 할인받고, 데이터 전송(egress)은 별도 과금합니다. 유료 플랜으로 전환하면 150여 개 서비스를 모두 쓸 수 있습니다.",
+  "free_tier": "신규 고객은 가입 시 100 USD 크레딧을 받고 주요 서비스를 사용하며 최대 100 USD를 추가로 적립(최대 200 USD)합니다. 무료 플랜은 최대 6개월이며, 유료 플랜으로 전환하지 않으면 요금이 청구되지 않습니다.",
+  "pricing_as_of": "2026-11-29",
+  "pricing_source_url": "https://aws.amazon.com/free",
+  "korea_region": "있음 (ap-northeast-2 서울)",
+  "pros": [
+    "컴퓨팅 인스턴스를 빠르게 늘리고 줄일 수 있어 확장성이 뛰어남",
+    "공식 문서와 서드파티 도구·자료가 매우 풍부함",
+    "서울 리전(가용 영역 4개)을 포함한 전 세계 리전으로 시장 확장과 규정 대응이 쉬움",
+    "ALB·ACM·WAF 등 관리형 서비스가 서로 잘 통합됨"
+  ],
+  "cons": [
+    "과금 체계가 복잡하고 egress 요금이 비싸 월 비용 예측이 어려움",
+    "예산 알림은 지연되고 자동으로 과금을 멈추지 않아 키 유출 시 큰 청구가 발생할 수 있음",
+    "us-east-1 대형 장애가 반복되어 단일 리전 의존 위험이 큼",
+    "콘솔 UI와 초기 설정이 초보자에게 어려움",
+    "무료 지원 플랜에서는 계정 정지 등 문제 해결이 느림"
+  ],
+  "features": [
+    "EC2 가상 머신과 Auto Scaling 기반 수평 확장",
+    "S3 객체 스토리지와 RDS·DynamoDB 관리형 데이터베이스",
+    "Lambda 서버리스와 EKS 관리형 Kubernetes",
+    "ALB·VPC·Security Group 기반 네트워킹",
+    "AWS Budgets·Cost Anomaly Detection 비용 관리 도구",
+    "서울 리전(ap-northeast-2) 포함 전 세계 리전 운영"
+  ],
+  "reviews": [
+    {
+      "source_type": "community_global",
+      "source_name": "Reddit r/aws",
+      "url": "https://www.reddit.com/r/aws/comments/1xzdopo/went_to_bed_with_a_50_budget_alert_woke_up_to_a",
+      "title": "Went to bed with a $50 budget alert. Woke up to a $4,180 AWS bill from a key I forgot existed",
+      "excerpt": "npm 패키지에 실수로 포함된 오래된 IAM 키가 유출되어 하룻밤에 4개 리전에서 GPU 인스턴스가 실행되고 $4,180가 청구된 사례. 결제 데이터가 몇 시간 늦게 반영되어 $50 예산 알림이 이미 $3,000를 넘은 뒤에 도착했다고 지적함.",
+      "sentiment": "negative",
+      "topics": ["billing", "security", "pricing"],
+      "published_at": "2026-11-18",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Reddit r/aws",
+      "url": "https://www.reddit.com/r/aws/comments/1xglrb5/how_to_not_end_up_with_unexpected_aws_bills",
+      "title": "How to not end up with unexpected AWS bills",
+      "excerpt": "AWS를 선불로 쓰거나 청구액을 예측할 방법을 묻는 글. 댓글은 선불 방식은 없고 Budgets 단계별 알림과 Cost Anomaly Detection을 켜라고 조언하며, 알림만으로는 과금이 멈추지 않는다고 강조함.",
+      "sentiment": "mixed",
+      "topics": ["billing", "pricing"],
+      "published_at": "2026-10-27",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Hacker News",
+      "url": "https://news.ycombinator.com/item?id=45640838",
+      "title": "AWS multiple services outage in us-east-1",
+      "excerpt": "us-east-1에서 여러 AWS 서비스가 멈춘 대형 장애 스레드. 멀티 리전으로 설계했지만 실제로는 전환하지 못했다는 경험담과, AI 서비스와 핵심 서비스 혁신이 느려 워크로드를 분산하겠다는 의견이 나옴.",
+      "sentiment": "negative",
+      "topics": ["outage", "reliability"],
+      "published_at": "2025-10-20",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Hacker News",
+      "url": "https://news.ycombinator.com/item?id=48058197",
+      "title": "AWS North Virginia data center outage – resolved",
+      "excerpt": "북버지니아 데이터센터 냉각 문제로 발생한 장애 스레드. us-east-1이 여전히 인터넷의 약점이며, 이 리전 문제가 다른 영역까지 번져 멀티 AZ 구성도 생각보다 덜 안전하다는 의견이 많음.",
+      "sentiment": "negative",
+      "topics": ["outage", "reliability"],
+      "published_at": "2026-05-08",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "review_site",
+      "source_name": "G2",
+      "url": "https://www.g2.com/products/amazon-ec2/reviews/amazon-ec2-review-13481971",
+      "title": "Flexible, Well-Documented Scaling - But Pricing Can Get Steep",
+      "excerpt": "EC2는 도구 연동과 문서가 풍부하고 인스턴스를 빠르게 늘리고 줄일 수 있으며 글로벌 리전으로 시장별 규정 대응이 쉽다는 리뷰(3.5/5). 다만 전용 서버보다 비싸고 콘솔 UI는 평범하다고 지적함.",
+      "sentiment": "mixed",
+      "topics": ["scaling", "docs", "pricing", "ui"],
+      "published_at": "2026-09-16",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "review_site",
+      "source_name": "G2",
+      "url": "https://www.g2.com/products/amazon-ec2/reviews/amazon-ec2-review-14131720",
+      "title": "Flexible, Scalable Hosting with Amazon EC2 Virtual Machines",
+      "excerpt": "물리 서버 없이 필요한 CPU·RAM·스토리지를 빌려 쓰고 필요에 따라 확장할 수 있어 유연하다는 개발자 리뷰(4.5/5). 초기 설정이 초보자에게 어렵고, 학습 중 인스턴스 삭제를 잊으면 비용이 나온다고 언급함.",
+      "sentiment": "positive",
+      "topics": ["scaling", "docs", "billing"],
+      "published_at": "2026-11-18",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "GeekNews",
+      "url": "https://news.hada.io/topic?id=29364",
+      "title": "AWS로 돌아왔는데, 내가 왜 떠났는지 다시 깨달았다",
+      "excerpt": "15년간 AWS를 지지했던 개발자가 복잡한 과금, GB당 9센트 egress, 내부 데이터 이동 중복 과금에 지쳐 떠났다가 돌아온 글. 휴면 계정 활동으로 계정이 정지되었고 무료 지원 플랜에서 4일간 복구되지 않아 완전히 떠나기로 함.",
+      "sentiment": "negative",
+      "topics": ["billing", "egress", "support"],
+      "published_at": "2026-05-11",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "GeekNews",
+      "url": "https://news.hada.io/topic?id=31535",
+      "title": "AWS 예상 청구액이 17억 달러로 표시됨, 평소 사용료는 5달러 미만",
+      "excerpt": "평소 월 5달러 미만인 계정에 예상 청구액이 17억 달러로 표시되어 긴급 지원 티켓을 연 사례. 댓글에서는 요금 단위 설정 오류로 일부 고객에게 거대한 청구서가 표시된 과거 경험이 공유됨.",
+      "sentiment": "negative",
+      "topics": ["billing", "support"],
+      "published_at": "2026-07-18",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory kokbee-Hive",
+      "url": "https://kokbee.tistory.com/12",
+      "title": "2026 AWS 리전이동 회고 싱가포르(ap-southeast-1) → 서울(ap-northeast-2)",
+      "excerpt": "싱가포르 리전에서 서울 리전으로 EKS 클러스터와 수십 개 서비스, 5.4TB S3 데이터를 한 달간 옮긴 회고. nginx-ingress를 ALB Ingress로 바꾸며 ACM·Security Group 통합의 장점을 체감했고, 숨은 서비스 의존성과 VPC 재구성이 어려웠다고 정리함.",
+      "sentiment": "positive",
+      "topics": ["korea-region", "migration", "kubernetes", "networking"],
+      "published_at": "2026-03-06",
+      "verified_at": "2026-11-29"
+    }
+  ]
+}

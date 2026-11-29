@@ -180,8 +180,9 @@ func newEnv(t *testing.T, options ...envOption) *testEnv {
 		CORSAllowedOrigins:  o.cors,
 		StorageDir:          e.storageDir,
 		PaddleAPIKey:        testPaddleAPIKey,
+		PaddleEnv:           app.PaddleEnvSandbox,
+		PaddleBaseURL:       testPaddleAPIBase,
 		PaddleWebhookSecret: testPaddleWebhookSecret,
-		PaddleAPIBase:       testPaddleAPIBase,
 	}
 	e.opts = app.Options{
 		Survey:          loadCatalog(t, catalogV1),

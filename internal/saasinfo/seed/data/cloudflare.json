@@ -1,0 +1,146 @@
+{
+  "id": "cloudflare",
+  "name": "Cloudflare",
+  "category": "edge",
+  "summary": "전 세계 348개 도시에 있는 엣지 네트워크로 DNS·CDN·DDoS 방어·WAF를 제공하고, Workers·Pages·R2·D1·KV·Durable Objects 같은 개발자 플랫폼을 함께 제공합니다. 서울에도 데이터센터가 있습니다.",
+  "website": "https://www.cloudflare.com",
+  "pricing_summary": "애플리케이션 플랜은 Free $0, Pro 월 $20(연간)·$25(월간), Business 월 $200(연간)·$250(월간), Enterprise는 계약입니다. Workers Paid는 계정당 월 최소 $5이고 월 1,000만 요청·CPU 3,000만 ms를 포함하며, 초과분은 요청 100만 건당 $0.30, CPU 100만 ms당 $0.02입니다. Workers는 egress 요금이 없고 R2 Standard 저장은 GB-월 $0.015입니다.",
+  "free_tier": "Free 플랜: DNS·무제한 DDoS 방어·CDN·Universal SSL 제공. Workers Free는 하루 10만 요청, 요청당 CPU 10ms. R2는 저장 10GB-월, Class A 100만·Class B 1,000만 작업 무료. D1은 저장 5GB, 하루 행 읽기 500만·쓰기 10만 무료.",
+  "pricing_as_of": "2026-11-29",
+  "pricing_source_url": "https://www.cloudflare.com/plans",
+  "korea_region": "있음 (서울 엣지 데이터센터, 리전 개념 아님)",
+  "pros": [
+    "무료 플랜에서도 DNS·SSL·CDN·DDoS 방어를 사용할 수 있음",
+    "Workers Paid 월 $5로 요청 한도를 크게 늘리고 egress 요금이 없음",
+    "R2는 S3 호환이면서 egress 비용이 없어 저장 비용 부담이 적음",
+    "API로 사이트 배포·DNS·인증서를 스크립트화할 수 있음",
+    "방화벽·봇 방어·캐싱을 코드 수정 없이 켜서 사이트를 빠르고 안전하게 유지"
+  ],
+  "cons": [
+    "2025년 11월·12월 전역 장애로 많은 웹사이트가 동시에 멈춤",
+    "Workers 로그와 관측 기능이 Vercel보다 약하다는 평가",
+    "Durable Objects 등 사용량 과금 상품에서 예상 밖 청구가 생길 수 있음",
+    "대시보드 설정 화면이 흩어져 있어 단순 작업에도 복잡함",
+    "D1은 데이터베이스당 10GB 제한이 있어 대용량은 샤딩이 필요"
+  ],
+  "features": [
+    "DNS·CDN·Universal SSL·WAF·DDoS 방어",
+    "Workers 서버리스 함수와 Pages 정적 사이트 호스팅",
+    "R2 오브젝트 스토리지(S3 호환, egress 무료)",
+    "D1 서버리스 SQL·Workers KV·Durable Objects·Queues",
+    "Containers·Workflows·Browser Rendering",
+    "서울 포함 전 세계 348개 도시 데이터센터"
+  ],
+  "reviews": [
+    {
+      "source_type": "community_global",
+      "source_name": "Reddit r/CloudFlare",
+      "url": "https://www.reddit.com/r/CloudFlare/comments/1werf0m/how_worried_should_i_be_about_unexpected",
+      "title": "How worried should I be about unexpected Cloudflare Workers bills?",
+      "excerpt": "고객 도메인 50개 이상을 Workers Paid $5 플랜과 R2·KV·Turnstile로 운영하며 플랫폼에 만족하지만 사용량 과금의 예상 밖 청구가 걱정된다는 글. 댓글에서는 Durable Objects로 $30 추가 청구를 받았다는 경험과, 알림만 설정하면 아주 싸다는 의견이 나옴.",
+      "sentiment": "mixed",
+      "topics": ["billing", "pricing", "serverless"],
+      "published_at": "2026-09-12",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Reddit r/nextjs",
+      "url": "https://www.reddit.com/r/nextjs/comments/1w7iyis/postponed_moving_off_vercel_for_months_finally",
+      "title": "Postponed moving off Vercel for months & finally migrated 2 Next.js websites to Cloudflare in a single evening",
+      "excerpt": "Vercel 사용량 한도 경고와 프로젝트 일시 중지 때문에 Next.js 사이트 2개를 OpenNext로 Cloudflare에 옮겼고, 몇 주 걸릴 줄 알았던 이전이 하룻밤에 끝났다는 후기. 댓글에서도 Workers와 OpenNext 배포가 Vercel보다 문제가 적었다는 의견이 나옴.",
+      "sentiment": "positive",
+      "topics": ["migration", "deployment", "pricing"],
+      "published_at": "2026-09-04",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Reddit r/CloudFlare",
+      "url": "https://www.reddit.com/r/CloudFlare/comments/1xrta7e/what_i_learned_running_a_whole_product_on",
+      "title": "What I learned running a whole product on Cloudflare: 50 D1 shards, R2 uploads, Queues and a Container",
+      "excerpt": "이벤트 사진 공유 서비스를 거의 전부 Cloudflare로 운영한 교훈 정리. D1의 10GB 제한을 50개 샤드로 풀었고, R2 presigned 업로드와 Queue 검증, Container 기반 ZIP 생성을 썼지만 샤드 전체 집계는 아직 깔끔하게 해결하지 못했다고 함.",
+      "sentiment": "mixed",
+      "topics": ["database", "storage", "serverless"],
+      "published_at": "2026-11-09",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Reddit r/nextjs",
+      "url": "https://www.reddit.com/r/nextjs/comments/1tom8l4/any_regrets_moving_from_vercel_to_cloudflare_any",
+      "title": "Any regrets moving from Vercel to Cloudflare? Any alternatives?",
+      "excerpt": "Vercel 비용 증가로 Cloudflare 이전을 고민하는 글. 엣지가 트래픽 급증을 문제없이 처리했다는 의견과, Workers로 거의 다 옮겨 잘 동작하지만 로그는 Vercel이 훨씬 좋고 Cloudflare 쪽은 형편없다는 의견이 함께 나옴.",
+      "sentiment": "mixed",
+      "topics": ["migration", "observability", "scaling"],
+      "published_at": "2026-05-26",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Hacker News",
+      "url": "https://news.ycombinator.com/item?id=45973709",
+      "title": "Cloudflare outage on November 18, 2025 post mortem",
+      "excerpt": "2025년 11월 18일 전역 장애 포스트모템 토론. 24시간 안에 포스트모템을 낸 점은 칭찬받았지만, 핵심 경로의 unwrap 호출과 카나리 배포 부재가 인터넷의 큰 부분을 멈추게 했다는 비판이 많음.",
+      "sentiment": "negative",
+      "topics": ["outage", "reliability"],
+      "published_at": "2025-11-18",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Hacker News",
+      "url": "https://news.ycombinator.com/item?id=46162656",
+      "title": "Cloudflare outage on December 5, 2025",
+      "excerpt": "2025년 12월 5일 장애 보고 토론. 공개의 명확성은 칭찬받았으나 연이은 전역 장애가 아키텍처 문제를 드러낸다는 의견과, 장애 중에도 상태 페이지에 아무 표시가 없었다는 불만이 나옴.",
+      "sentiment": "negative",
+      "topics": ["outage", "reliability"],
+      "published_at": "2025-12-05",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "review_site",
+      "source_name": "G2",
+      "url": "https://www.g2.com/products/cloudflare-workers/reviews/cloudflare-workers-review-13724134",
+      "title": "Cloudflare Makes Multi-Site Deployments Fast, Scriptable, and Scalable",
+      "excerpt": "Pages·Workers·DNS·SSL로 소규모 제품 사이트 35개 이상을 운영하며 API로 대시보드 없이 배포할 수 있다는 리뷰(4.5/5). Workers Paid $5로 일일 요청 한도를 해결했지만, 자체 존의 봇 챌린지가 헤드리스 테스트를 막고 Registrar API로 도메인 구매가 안 된다고 지적함.",
+      "sentiment": "mixed",
+      "topics": ["dx", "deployment", "pricing"],
+      "published_at": "2026-10-07",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "review_site",
+      "source_name": "G2",
+      "url": "https://www.g2.com/products/cloudflare-application-security-and-performance/reviews/cloudflare-application-security-and-performance-review-14169683",
+      "title": "Cloudflare Makes Sites Faster and Cleaner with Easy Firewall and Bot Protection",
+      "excerpt": "지역 업체 사이트를 관리하는 웹 개발자 리뷰(4/5). 방화벽·봇 방어·캐싱을 코드 수정 없이 켜서 사이트가 빨라졌지만, 변경 반영에 약 30분이 걸려 캐시를 직접 지워야 하고 설정 화면이 흩어져 헷갈린다고 함.",
+      "sentiment": "mixed",
+      "topics": ["security", "performance", "ui"],
+      "published_at": "2026-11-21",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "GeekNews",
+      "url": "https://news.hada.io/topic?id=37802",
+      "title": "Cloudflare가 기반 인프라의 미비점을 가림",
+      "excerpt": "사용자와 Cloudflare 사이는 TLS·IPv6·양자내성 암호화를 지원해도 Cloudflare와 원본 서버 사이는 암호화되지 않거나 IPv4에만 의존할 수 있다는 글 요약. 원본에 IPv6가 있어도 IPv4를 우선하며, 대시보드 경고와 선제 알림이 필요하다고 지적함.",
+      "sentiment": "negative",
+      "topics": ["security", "networking"],
+      "published_at": "2026-11-25",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory 자연대생도 코딩을 하고 싶어",
+      "url": "https://naturecancoding.tistory.com/171",
+      "title": "[Architecture/R2] Cloudflare R2 사용 방법 & 내가 선택한 이유와 public private (돈이 없지만 파일저장 S3는 사용하고 싶어)",
+      "excerpt": "운영 중인 서비스의 이미지 저장을 위해 기존 서버 저장, S3, R2를 비교했고 S3 호환이면서 비용 부담이 적은 R2를 골랐다는 글. 버킷 생성과 버킷 전용 Account API 토큰 발급 절차도 정리함.",
+      "sentiment": "positive",
+      "topics": ["storage", "pricing"],
+      "published_at": "2026-06-23",
+      "verified_at": "2026-11-29"
+    }
+  ]
+}

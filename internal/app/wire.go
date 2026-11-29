@@ -53,6 +53,8 @@ type Options struct {
 	Rand            io.Reader
 	Logger          *slog.Logger
 	MigrationsFS    fs.FS
+	// Why: nil keeps /mcp at 503 SAASINFO_DISABLED so the server starts without Paddle settings.
+	MCP http.Handler
 
 	FileStore          usecase.FileStore
 	RepoFetcher        usecase.RepoFetcher
@@ -75,7 +77,7 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 		panic(fmt.Sprintf("app: %v", err))
 	}
 
-	paddleClient, err := paddle.New(paddle.Config{APIKey: cfg.PaddleAPIKey, WebhookSecret: cfg.PaddleWebhookSecret, APIBase: cfg.PaddleAPIBase}, opts.Clock)
+	paddleClient, err := paddle.New(paddle.Config{APIKey: cfg.PaddleAPIKey, WebhookSecret: cfg.PaddleWebhookSecret, APIBase: cfg.PaddleAPIBaseURL()}, opts.Clock)
 	if err != nil {
 		panic(fmt.Sprintf("app: %v", err))
 	}
@@ -115,6 +117,7 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 		requireKey:   middleware.RequireAccountKey(connUsecase, log),
 		requireAdmin: middleware.RequireAdmin(authUsecase, log),
 		submitLimit:  opts.MaxFileBytes + multipartAllowance,
+		mcp:          opts.MCP,
 	}, log)
 	h = middleware.CORS(cfg.CORSAllowedOrigins)(h)
 	h = middleware.SecurityHeaders(h)

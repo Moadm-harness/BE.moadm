@@ -267,7 +267,7 @@ func TestPurchase_RealPaddleClientWithStub(t *testing.T) {
 	defer ts.Close()
 	e := newEnv(t)
 	e.opts.Payment = nil
-	e.cfg.PaddleAPIBase = ts.URL
+	e.cfg.PaddleBaseURL = ts.URL
 	e.rebuild()
 	seller := e.newAccount()
 	admin := e.newAdmin()
