@@ -13,6 +13,7 @@ import (
 
 	"github.com/Moadm-harness/BE.moadm/internal/config"
 	"github.com/Moadm-harness/BE.moadm/internal/db"
+	"github.com/Moadm-harness/BE.moadm/internal/mailer"
 )
 
 const (
@@ -50,13 +51,27 @@ func run() error {
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           newHandler(deps{Config: cfg, DB: database, Now: time.Now}),
+		Handler:           newHandler(deps{Config: cfg, DB: database, Now: time.Now, Mailer: newMailer(cfg)}),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,
 		IdleTimeout:       idleTimeout,
 	}
 	return serve(ctx, srv)
+}
+
+func newMailer(cfg *config.Config) mailer.Mailer {
+	if cfg.Mailer == "log" {
+		slog.Warn("MAILER=log writes magic links to the server log; use it for local development only")
+		return mailer.NewLogMailer(slog.Default())
+	}
+	return mailer.NewSMTPMailer(mailer.SMTPConfig{
+		Host:     cfg.SMTPHost,
+		Port:     cfg.SMTPPort,
+		User:     cfg.SMTPUser,
+		Password: cfg.SMTPPassword,
+		From:     cfg.MailFrom,
+	})
 }
 
 func serve(ctx context.Context, srv *http.Server) error {

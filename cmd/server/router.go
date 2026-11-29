@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Moadm-harness/BE.moadm/internal/auth"
 	"github.com/Moadm-harness/BE.moadm/internal/config"
 	"github.com/Moadm-harness/BE.moadm/internal/db"
 	"github.com/Moadm-harness/BE.moadm/internal/httpx"
@@ -20,9 +21,19 @@ type deps struct {
 }
 
 func newHandler(d deps) http.Handler {
+	cfg := d.Config
+	tokens := auth.NewTokenIssuer([]byte(cfg.JWTSecret), d.Now)
+	authHandler := auth.NewHandler(auth.NewService(d.DB, d.Mailer, tokens, cfg.FrontendURL, d.Now))
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz)
-	return httpx.CORS(d.Config.CORSOrigin)(mux)
+
+	mux.HandleFunc("POST /api/v1/auth/magic-link", authHandler.RequestMagicLink)
+	mux.HandleFunc("POST /api/v1/auth/magic-link/verify", authHandler.VerifyMagicLink)
+	mux.HandleFunc("POST /api/v1/auth/refresh", authHandler.Refresh)
+	mux.HandleFunc("POST /api/v1/auth/logout", authHandler.Logout)
+
+	return httpx.CORS(cfg.CORSOrigin)(mux)
 }
 
 func healthz(w http.ResponseWriter, _ *http.Request) {
