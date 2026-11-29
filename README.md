@@ -220,8 +220,8 @@ Kit API의 구독 확인 (구독 기능이 켜진 서버):
 
 ## Safe Infra MCP (`cmd/safeinfra`)
 
-사용자의 AWS 자원을 MCP로 조회하는 별도 서버입니다. 위의 `cmd/server`와 다른 실행 파일이고, DB 파일과 환경 변수도 다릅니다.
-지금은 묶음 1/4입니다: AWS 조회와 크리티컬 작업 차단만 있습니다. GCP 조회, 수정 도구, Paddle 구독 확인은 아직 없습니다 (구독 확인은 항상 허용합니다).
+사용자의 AWS·GCP 자원을 MCP로 조회하고, 가벼운 수정(태그·라벨 설정, 인스턴스 시작)을 실행하는 별도 서버입니다. 위의 `cmd/server`와 다른 실행 파일이고, DB 파일과 환경 변수도 다릅니다.
+중지와 삭제 같은 크리티컬 작업은 실행하지 않습니다. 모든 tool은 Paddle 구독을 확인합니다.
 
 ### 설정
 
@@ -240,10 +240,15 @@ Kit API의 구독 확인 (구독 기능이 켜진 서버):
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | 없음 | `MAIL_DRIVER=smtp`이면 필수 |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | 없음 | 선택. 설정하면 2개를 함께 설정합니다 |
 | `RESEND_API_KEY`, `RESEND_FROM` | 없음 | `MAIL_DRIVER=resend`이면 필수. `RESEND_FROM`은 Resend에서 인증한 도메인의 주소입니다 |
+| `PADDLE_API_KEY` | 없음 | Paddle API key. `SAFEINFRA_ENV=prod`이면 필수 |
+| `PADDLE_ALLOWED_PRICE_IDS` | 없음 | tool을 허용하는 price id (쉼표로 구분). `prod`이거나 `PADDLE_API_KEY`가 있으면 1개 이상 필수 |
+| `PADDLE_ENV` | `sandbox` | `sandbox` 또는 `production` |
+| `PADDLE_BASE_URL` | `PADDLE_ENV`의 Paddle 주소 | 선택. 테스트용 Paddle 주소. `PADDLE_ENV=production`이면 https만 됩니다 |
 
 - 필수 값이 없거나 형식이 틀리면 서버가 시작하지 않습니다.
+- `SAFEINFRA_ENV=dev`이고 `PADDLE_API_KEY`가 없으면 구독 확인을 끕니다. 모든 사용자가 모든 tool을 쓸 수 있습니다. 서버는 시작할 때 경고 로그를 씁니다.
 - Railway Free/Hobby 플랜은 밖으로 나가는 SMTP 포트를 막습니다. 이 플랜에서는 `MAIL_DRIVER=resend`를 씁니다 (HTTPS로 보냅니다).
-- `CREDENTIAL_MASTER_KEY`를 바꾸면 저장된 AWS 키를 복호화할 수 없습니다. 키 교체 절차는 아직 없습니다. 사용자는 키를 삭제하고 다시 등록해야 합니다.
+- `CREDENTIAL_MASTER_KEY`를 바꾸면 저장된 AWS·GCP 키를 복호화할 수 없습니다. 키 교체 절차는 아직 없습니다. 사용자는 키를 삭제하고 다시 등록해야 합니다.
 - 서버 인스턴스는 1개만 실행합니다 (SQLite, 연결 1개).
 
 ### 실행
@@ -254,12 +259,27 @@ go run ./cmd/safeinfra
 
 Windows에서는 `go build -o safeinfra.exe ./cmd/safeinfra` 후에 실행하는 것을 권장합니다.
 
+인자를 주면 서버 대신 구독 연결 CLI가 실행됩니다. CLI는 `DATABASE_PATH`만 읽습니다.
+
+```bash
+go run ./cmd/safeinfra subscription link --email user@example.com --subscription sub_01abc
+go run ./cmd/safeinfra subscription unlink --email user@example.com
+go run ./cmd/safeinfra subscription list
+```
+
+- 사용자 1명에 구독 1개입니다. 같은 사용자에게 `link`를 다시 실행하면 새 구독 ID로 바뀝니다.
+- 이메일은 Safe Infra에 한 번 로그인한 사용자의 이메일입니다. 구독 ID는 `sub_` + 소문자·숫자 1~64자입니다.
+- 종료 코드: 0 성공, 1 실패 (등록되지 않은 이메일, 연결 없음 등), 2 사용법·형식 오류.
+
 ### 사용 순서
 
 1. 사용자가 `POST /auth/login-links`에 이메일을 보냅니다. 서버가 로그인 링크(`{FE_BASE_URL}/auth/verify?token=...`)를 메일로 보냅니다. 링크는 15분 동안, 1번만 쓸 수 있습니다. 처음 보는 이메일은 링크를 확인할 때 계정이 생깁니다.
 2. FE가 `POST /auth/login-links/verify`로 토큰을 보내고 JWT(15분)와 refresh token(30일, 쓸 때마다 교체)을 받습니다.
-3. 사용자가 `POST /cloud-credentials`로 AWS access key를 등록합니다. 서버는 STS로 키를 확인한 뒤에 secret을 AES-256-GCM으로 암호화해서 저장합니다. 응답과 로그에는 secret이 없습니다.
-4. MCP 클라이언트가 `{PUBLIC_BASE_URL}/mcp`에 연결합니다. 토큰이 없으면 서버가 401과 OAuth 메타데이터 주소를 줍니다. 클라이언트는 동적 등록(`/oauth/register`), 인가(`/oauth/authorize`, PKCE S256), 토큰 교환(`/oauth/token`)을 합니다. 사용자는 FE 동의 화면(`{FE_BASE_URL}/oauth/consent?request_id=...`)에서 승인합니다.
+3. 사용자가 `POST /cloud-credentials`로 키를 등록합니다. 응답과 로그에는 secret과 private key가 없습니다.
+   - AWS: `{"provider": "aws", "alias", "access_key_id", "secret_access_key"}`. 서버는 STS로 키를 확인한 뒤에 secret을 AES-256-GCM으로 암호화해서 저장합니다.
+   - GCP: `{"provider": "gcp", "alias", "service_account_json"}`. 값은 서비스 계정 JSON 키 파일의 내용(문자열, 64KB 이하)입니다. `type`이 `service_account`이고 `project_id`, `private_key_id`, `private_key`, `client_email`이 있어야 합니다. `token_uri`가 `https://oauth2.googleapis.com/token`이 아니면 거부합니다. 서버는 그 키로 access token을 1번 받아서 확인한 뒤에 JSON 전체를 AES-256-GCM으로 암호화해서 저장합니다. `account_id`는 `project_id`, `access_key_id_masked`는 `private_key_id`의 마지막 4자입니다.
+4. 운영자가 `safeinfra subscription link`로 사용자와 Paddle 구독 ID를 연결합니다. 연결이 없는 사용자는 모든 tool에서 `SUBSCRIPTION_REQUIRED`를 받습니다.
+5. MCP 클라이언트가 `{PUBLIC_BASE_URL}/mcp`에 연결합니다. 토큰이 없으면 서버가 401과 OAuth 메타데이터 주소를 줍니다. 클라이언트는 동적 등록(`/oauth/register`), 인가(`/oauth/authorize`, PKCE S256), 토큰 교환(`/oauth/token`)을 합니다. 사용자는 FE 동의 화면(`{FE_BASE_URL}/oauth/consent?request_id=...`)에서 승인합니다.
 
 ### API
 
@@ -270,9 +290,9 @@ Windows에서는 `go build -o safeinfra.exe ./cmd/safeinfra` 후에 실행하는
 | POST | /auth/login-links | 로그인 링크 메일 요청 (이메일당 1분에 1번) | 없음 |
 | POST | /auth/login-links/verify | 링크 토큰 확인, JWT 발급 | 없음 |
 | POST | /auth/refresh | JWT 재발급 | refresh token |
-| GET | /cloud-credentials | 내 AWS 키 목록 (마스킹) | JWT |
-| POST | /cloud-credentials | AWS 키 등록 | JWT |
-| DELETE | /cloud-credentials/{id} | 내 AWS 키 삭제 | JWT |
+| GET | /cloud-credentials | 내 AWS·GCP 키 목록 (마스킹) | JWT |
+| POST | /cloud-credentials | AWS·GCP 키 등록 | JWT |
+| DELETE | /cloud-credentials/{id} | 내 키 삭제 | JWT |
 | GET | /.well-known/oauth-protected-resource | MCP 자원 메타데이터 | 없음 |
 | GET | /.well-known/oauth-authorization-server | 인가 서버 메타데이터 | 없음 |
 | POST | /oauth/register | 동적 클라이언트 등록 | 없음 |
@@ -284,7 +304,7 @@ Windows에서는 `go build -o safeinfra.exe ./cmd/safeinfra` 후에 실행하는
 
 ### MCP tool
 
-모든 tool은 `credential_alias`(등록한 키의 별칭)와 `region`(예: `ap-northeast-2`)이 필수입니다.
+tool은 45개입니다 (조회 24, 수정 11, 크리티컬 10). 모든 tool은 `credential_alias`(등록한 키의 별칭)와 `region`이 필수입니다. AWS는 `ap-northeast-2` 같은 AWS region, GCP는 `asia-northeast3` 같은 GCP region입니다. AWS tool에 GCP 별칭을 주면(또는 반대로) `CREDENTIAL_NOT_FOUND`입니다.
 
 | 종류 | tool | 동작 |
 |------|------|------|
@@ -292,26 +312,49 @@ Windows에서는 `go build -o safeinfra.exe ./cmd/safeinfra` 후에 실행하는
 | 조회 | `aws_list_s3_buckets`, `aws_get_s3_bucket` | 그 region의 S3 버킷 목록, 상세 |
 | 조회 | `aws_list_rds_instances`, `aws_get_rds_instance` | RDS 인스턴스 목록, 상세 |
 | 조회 | `aws_list_vpcs`, `aws_get_vpc`, `aws_list_subnets`, `aws_get_subnet`, `aws_list_security_groups`, `aws_get_security_group` | 네트워크 목록, 상세 |
-| 크리티컬 | `aws_terminate_ec2_instance`, `aws_delete_s3_bucket`, `aws_delete_rds_instance`, `aws_delete_security_group` | AWS를 호출하지 않습니다. `CRITICAL_OPERATION_BLOCKED` 경고를 주고 감사 로그를 남깁니다 |
+| 조회 | `gcp_list_instances`, `gcp_get_instance` | Compute Engine 인스턴스. 그 region의 모든 zone. `id`는 `{zone}/{name}` (예: `asia-northeast3-a/web-1`) |
+| 조회 | `gcp_list_buckets`, `gcp_get_bucket` | location이 그 region인 Cloud Storage 버킷 (multi-region 버킷은 나오지 않습니다) |
+| 조회 | `gcp_list_sql_instances`, `gcp_get_sql_instance` | 그 region의 Cloud SQL 인스턴스 |
+| 조회 | `gcp_list_networks`, `gcp_get_network`, `gcp_list_firewalls`, `gcp_get_firewall` | 전역 자원. region과 관계없이 모두 |
+| 조회 | `gcp_list_subnets`, `gcp_get_subnet` | 그 region의 서브넷 |
+| 수정 | `aws_tag_ec2_instance`, `aws_tag_s3_bucket`, `aws_tag_rds_instance`, `aws_tag_vpc`, `aws_tag_subnet`, `aws_tag_security_group` | `tags` 객체(1~10개)의 태그를 추가하거나 바꿉니다 |
+| 수정 | `gcp_label_instance`, `gcp_label_bucket`, `gcp_label_sql_instance` | `labels` 객체(1~10개)의 라벨을 추가하거나 바꿉니다 |
+| 수정 | `aws_start_ec2_instance`, `gcp_start_instance` | 중지된 인스턴스를 시작합니다. 이미 실행 중이면 시작을 호출하지 않습니다 |
+| 크리티컬 | `aws_terminate_ec2_instance`, `aws_delete_s3_bucket`, `aws_delete_rds_instance`, `aws_delete_security_group`, `aws_stop_ec2_instance` | AWS를 호출하지 않습니다. `CRITICAL_OPERATION_BLOCKED` 경고를 주고 감사 로그를 남깁니다 |
+| 크리티컬 | `gcp_stop_instance`, `gcp_delete_instance`, `gcp_delete_bucket`, `gcp_delete_sql_instance`, `gcp_delete_firewall` | GCP를 호출하지 않습니다. 위와 같습니다 |
 
 - 목록 tool은 `limit`(기본 50, 1~100)과 `cursor`를 받습니다. 결과에 `next_cursor`가 있으면 그 값으로 다시 호출합니다. `items`가 비어 있어도 `next_cursor`가 있으면 계속 호출합니다.
+- 태그·라벨 tool은 추가와 변경만 합니다. 지정하지 않은 기존 태그·라벨은 그대로 둡니다. 삭제는 할 수 없어서 값에 `null`을 줄 수 없습니다. 결과는 `{id, applied, previous}`이고, 없던 key의 `previous` 값은 `null`입니다.
+  - AWS 태그: key 1~128자, value 0~256자, key는 `aws:`로 시작할 수 없습니다. S3 버킷은 태그 전체를 다시 씁니다 (동시에 바꾸면 나중 쓰기가 이깁니다).
+  - GCP 라벨: key는 소문자로 시작하고 소문자·숫자·`_`·`-` 1~63자, value는 같은 문자 0~63자입니다.
+- 시작 tool의 결과는 `{id, previous_state, state, changed}`입니다. GCP의 `state`는 시작 호출 직후에 다시 조회한 상태입니다 (조회에 실패하면 `UNKNOWN`).
+- 수정 tool은 확인 인자 없이 바로 실행합니다. 실행할 때마다 `audit_logs`에 1행을 남깁니다 (`outcome`: `success` 또는 `failed`, 실패면 `error_code`). 크리티컬 tool의 행은 `outcome=blocked`입니다. 인자 오류, 별칭 없음, 구독 거부는 감사 로그를 남기지 않습니다.
+- 구독 확인: 연결된 구독의 상태가 `active` 또는 `trialing`이고 price가 `PADDLE_ALLOWED_PRICE_IDS`에 있으면 허용합니다. 판정은 5분 동안 캐시합니다. Paddle 장애 때는 1시간 안의 이전 판정을 씁니다.
 - tool 오류는 HTTP 200 안의 `isError: true` 결과입니다. 내용은 `{"code", "message"}`입니다.
 
 | code | 뜻 |
 |------|----|
-| `CREDENTIAL_NOT_FOUND` | 그 별칭의 키가 없습니다 (다른 사용자의 별칭도 같습니다) |
+| `CREDENTIAL_NOT_FOUND` | 그 별칭의 키가 없습니다 (다른 사용자의 별칭, 다른 provider의 별칭도 같습니다) |
 | `CREDENTIAL_UNREADABLE` | 저장된 키를 복호화할 수 없습니다 |
-| `INVALID_ARGUMENT` | `region`, `limit`, `cursor`, `id`의 형식이 틀립니다 |
+| `INVALID_ARGUMENT` | `region`, `limit`, `cursor`, `id`, `tags`, `labels`의 형식이 틀립니다 |
 | `CRITICAL_OPERATION_BLOCKED` | 크리티컬 tool입니다. 실행하지 않았습니다 |
-| `SUBSCRIPTION_REQUIRED` | 구독이 없습니다 (지금은 나오지 않습니다) |
+| `SUBSCRIPTION_REQUIRED` | 연결된 구독이 없거나, 구독이 유효하지 않거나, price가 허용 목록에 없습니다 |
+| `SUBSCRIPTION_CHECK_UNAVAILABLE` | Paddle에 연결할 수 없고 1시간 안의 이전 판정도 없습니다. 잠시 뒤에 다시 호출합니다 |
 | `AWS_AUTH_FAILED`, `AWS_ACCESS_DENIED`, `AWS_THROTTLED` | AWS가 키, 권한, 호출 수를 거부했습니다 |
-| `RESOURCE_NOT_FOUND` | 그 id의 자원이 없습니다 |
-| `AWS_ERROR`, `INTERNAL_ERROR` | 그 밖의 AWS 오류 (30초 제한 포함), 서버 내부 오류 |
+| `GCP_AUTH_FAILED`, `GCP_ACCESS_DENIED`, `GCP_THROTTLED` | GCP가 서비스 계정 키, 권한, 호출 수를 거부했습니다 |
+| `RESOURCE_NOT_FOUND` | 그 id의 자원이 없습니다 (다른 region의 자원도 같습니다) |
+| `AWS_ERROR`, `GCP_ERROR`, `INTERNAL_ERROR` | 그 밖의 AWS·GCP 오류 (30초 제한 포함), 서버 내부 오류 |
 
 ### 운영 노트
 
-- 등록하는 AWS 키에는 읽기 권한만 주십시오. 필요한 권한: `sts:GetCallerIdentity`, `ec2:DescribeInstances`, `ec2:DescribeVpcs`, `ec2:DescribeSubnets`, `ec2:DescribeSecurityGroups`, `rds:DescribeDBInstances`, `s3:ListAllMyBuckets`.
-- 실제 AWS 호출은 자동 테스트에 없습니다. 테스트는 가짜 AWS를 씁니다.
+- 등록하는 키에는 필요한 권한만 주십시오.
+  - AWS 조회: `sts:GetCallerIdentity`, `ec2:DescribeInstances`, `ec2:DescribeVpcs`, `ec2:DescribeSubnets`, `ec2:DescribeSecurityGroups`, `rds:DescribeDBInstances`, `s3:ListAllMyBuckets`.
+  - AWS 수정: `ec2:DescribeTags`, `ec2:CreateTags`, `ec2:StartInstances`, `s3:GetBucketTagging`, `s3:PutBucketTagging`, `rds:ListTagsForResource`, `rds:AddTagsToResource`.
+  - GCP 조회: `compute.instances.list`, `compute.instances.get`, `compute.networks.list`, `compute.networks.get`, `compute.subnetworks.list`, `compute.subnetworks.get`, `compute.firewalls.list`, `compute.firewalls.get`, `storage.buckets.list`, `cloudsql.instances.list`, `cloudsql.instances.get`.
+  - GCP 수정: `compute.instances.setLabels`, `compute.instances.start`, `storage.buckets.update`, `cloudsql.instances.update`.
+- GCP 키 등록은 access token 발급만 확인합니다. project 권한은 tool을 호출할 때 확인됩니다. GCP API는 SDK의 기본 endpoint만 씁니다.
+- GCP의 네트워크·서브넷·방화벽은 라벨이 없어서 라벨 tool이 없습니다.
+- 실제 AWS·GCP·Paddle 호출은 자동 테스트에 없습니다. 테스트는 가짜 AWS·GCP와 가짜 Paddle 서버를 씁니다.
 - IP 단위의 요청 제한은 없습니다. 로그인 링크 요청은 이메일당 1분에 1번입니다.
 - refresh token을 다시 쓰면 401입니다. 처음 쓴 때부터 30초가 지난 뒤에 다시 쓰면 서버가 그 로그인에서 나온 토큰을 모두 폐기합니다.
 - 위 SaaS Info MCP의 DNS rebinding 운영 노트는 이 서버의 `/mcp`에도 적용됩니다.

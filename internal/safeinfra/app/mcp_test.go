@@ -20,10 +20,11 @@ func TestToolsList_AC13(t *testing.T) {
 	got := listToolNames(t, a.cs)
 
 	want := append(slices.Clone(readTools), criticalTools...)
+	want = append(want, addedTools()...)
 	slices.Sort(got)
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
-		t.Fatalf("tools = %v, want the 12 read tools and 4 critical tools %v", got, want)
+		t.Fatalf("tools = %v, want the 12 read tools, 4 critical tools and the added tools %v", got, want)
 	}
 }
 

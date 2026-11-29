@@ -69,42 +69,46 @@ type Repository interface {
 	Secret(ctx context.Context, id string) (Secret, error)
 }
 
-// RegisterInput is a key registration request.
+// RegisterInput is a key registration request. AWS uses the access key fields, GCP uses ServiceAccountJSON.
 type RegisterInput struct {
-	Provider        string
-	Alias           string
-	AccessKeyID     string
-	SecretAccessKey string
+	Provider           string
+	Alias              string
+	AccessKeyID        string
+	SecretAccessKey    string
+	ServiceAccountJSON string
+}
+
+// Validator checks a key with its provider and returns the AWS account id or the GCP project id.
+type Validator interface {
+	ValidateCredential(ctx context.Context, cred cloud.Credentials) (string, error)
 }
 
 // Service registers, lists and deletes keys, and is the only place that decrypts them.
 type Service struct {
-	repo      Repository
-	cipher    *Cipher
-	providers map[string]cloud.Provider
-	now       func() time.Time
-	log       *slog.Logger
+	repo       Repository
+	cipher     *Cipher
+	validators map[string]Validator
+	now        func() time.Time
+	log        *slog.Logger
 }
 
-// NewService returns a Service.
-func NewService(repo Repository, c *Cipher, providers map[string]cloud.Provider, now func() time.Time, log *slog.Logger) *Service {
-	return &Service{repo: repo, cipher: c, providers: providers, now: now, log: log}
+// NewService returns a Service. validators maps a provider name to its Validator; other providers are unsupported.
+func NewService(repo Repository, c *Cipher, validators map[string]Validator, now func() time.Time, log *slog.Logger) *Service {
+	return &Service{repo: repo, cipher: c, validators: validators, now: now, log: log}
 }
 
 // Register checks the fields, then the alias, then the key with the provider, and stores the key.
 func (s *Service) Register(ctx context.Context, userID string, in RegisterInput) (Credential, error) {
-	provider, ok := s.providers[in.Provider]
+	validator, ok := s.validators[in.Provider]
 	if !ok {
 		return Credential{}, ErrUnsupportedProvider
 	}
-	keyID := strings.TrimSpace(in.AccessKeyID)
-	switch {
-	case !aliasPattern.MatchString(in.Alias):
+	if !aliasPattern.MatchString(in.Alias) {
 		return Credential{}, &ArgumentError{Message: "alias must be 1 to 32 characters of a-z, 0-9 and -"}
-	case keyID == "" || len(keyID) > maxAccessKeyIDLength:
-		return Credential{}, &ArgumentError{Message: "access_key_id is required"}
-	case strings.TrimSpace(in.SecretAccessKey) == "" || len(in.SecretAccessKey) > maxSecretLength:
-		return Credential{}, &ArgumentError{Message: "secret_access_key is required"}
+	}
+	key, err := keyFields(in)
+	if err != nil {
+		return Credential{}, err
 	}
 	exists, err := s.repo.AliasExists(ctx, userID, in.Alias)
 	if err != nil {
@@ -116,12 +120,12 @@ func (s *Service) Register(ctx context.Context, userID string, in RegisterInput)
 
 	vctx, cancel := context.WithTimeout(ctx, validateTimeout)
 	defer cancel()
-	accountID, err := provider.ValidateCredential(vctx, cloud.Credentials{AccessKeyID: keyID, SecretAccessKey: in.SecretAccessKey})
+	accountID, err := validator.ValidateCredential(vctx, key.cred)
 	if err != nil {
 		var cerr *cloud.Error
 		code := cloud.CodeUpstream
 		if errors.As(err, &cerr) {
-			if cerr.Code == cloud.CodeAuthFailed {
+			if cerr.Code == cloud.CodeAuthFailed || cerr.Code == cloud.CodeGCPAuthFailed {
 				return Credential{}, &ValidationError{Invalid: true, Message: cerr.Message}
 			}
 			code = cerr.Code
@@ -135,15 +139,40 @@ func (s *Service) Register(ctx context.Context, userID string, in RegisterInput)
 		UserID:      userID,
 		Provider:    in.Provider,
 		Alias:       in.Alias,
-		AccessKeyID: keyID,
+		AccessKeyID: key.keyID,
 		AccountID:   accountID,
 		CreatedAt:   s.now(),
 	}
-	sealed := s.cipher.Seal([]byte(in.SecretAccessKey), additionalData(userID, c.ID))
+	sealed := s.cipher.Seal([]byte(key.secret), additionalData(userID, c.ID))
 	if err := s.repo.Insert(ctx, c, sealed); err != nil {
 		return Credential{}, err
 	}
 	return c, nil
+}
+
+type keyInput struct {
+	cred   cloud.Credentials
+	keyID  string
+	secret string
+}
+
+// Why: GCP stores the whole service account JSON as the secret and private_key_id as the shown key id.
+func keyFields(in RegisterInput) (keyInput, error) {
+	if in.Provider == cloud.ProviderGCP {
+		sa, err := cloud.ParseServiceAccount(in.ServiceAccountJSON)
+		if err != nil {
+			return keyInput{}, &ArgumentError{Message: err.Error()}
+		}
+		return keyInput{cred: cloud.Credentials{ServiceAccountJSON: in.ServiceAccountJSON}, keyID: sa.PrivateKeyID, secret: in.ServiceAccountJSON}, nil
+	}
+	keyID := strings.TrimSpace(in.AccessKeyID)
+	switch {
+	case keyID == "" || len(keyID) > maxAccessKeyIDLength:
+		return keyInput{}, &ArgumentError{Message: "access_key_id is required"}
+	case strings.TrimSpace(in.SecretAccessKey) == "" || len(in.SecretAccessKey) > maxSecretLength:
+		return keyInput{}, &ArgumentError{Message: "secret_access_key is required"}
+	}
+	return keyInput{cred: cloud.Credentials{AccessKeyID: keyID, SecretAccessKey: in.SecretAccessKey}, keyID: keyID, secret: in.SecretAccessKey}, nil
 }
 
 // List returns the user's keys.
@@ -178,6 +207,9 @@ func (s *Service) Decrypt(ctx context.Context, ref cloud.Ref) (cloud.Credentials
 	if err != nil {
 		s.log.Error("credential cannot be decrypted", "credential_id", ref.ID)
 		return cloud.Credentials{}, cloud.ErrCredentialUnreadable
+	}
+	if ref.Provider == cloud.ProviderGCP {
+		return cloud.Credentials{ServiceAccountJSON: string(plain)}, nil
 	}
 	return cloud.Credentials{AccessKeyID: sec.AccessKeyID, SecretAccessKey: string(plain)}, nil
 }
