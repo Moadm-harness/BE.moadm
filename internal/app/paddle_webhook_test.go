@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Moadm-harness/BE.moadm/internal/app"
+	"github.com/Moadm-harness/BE.moadm/internal/paddle/paddletest"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 )
 
@@ -23,7 +24,7 @@ func expectWebhookOK(t *testing.T, r *response) {
 }
 
 func TestSubAC07_Webhook_CreatedStoresSubscription(t *testing.T) {
-	e := newEnv(t)
+	e := newEnv(t, withSubscription())
 	acc := e.newAccountWithoutSubscription()
 	r := e.sendWebhook(paddleEvent("evt_1", "subscription.created", paddleStart, subscriptionData("sub_1", acc.ID, "active", testMonthlyPrice)))
 	if r.Code != http.StatusOK || len(r.Body) != 0 {
@@ -47,7 +48,7 @@ func TestSubAC07_Webhook_CreatedStoresSubscription(t *testing.T) {
 func TestSubAC12_Webhook_CanceledEndsEntitlement(t *testing.T) {
 	for name, canceledPrice := range map[string]string{"configured_price": testMonthlyPrice, "unknown_price": "pri_unknown"} {
 		t.Run(name, func(t *testing.T) {
-			e := newEnv(t)
+			e := newEnv(t, withSubscription())
 			acc := e.newAccountWithoutSubscription()
 			expectWebhookOK(t, e.sendWebhook(paddleEvent("evt_1", "subscription.created", paddleStart, subscriptionData("sub_1", acc.ID, "active", testMonthlyPrice))))
 			data := subscriptionData("sub_1", acc.ID, "canceled", canceledPrice)
@@ -73,18 +74,18 @@ func TestSubEC06_Webhook_BadSignatureIs401(t *testing.T) {
 	cases := map[string]func(body []byte) string{
 		"missing_header":        func([]byte) string { return "" },
 		"malformed_header":      func([]byte) string { return "garbage" },
-		"wrong_secret":          func(b []byte) string { return paddleSignature("another-hook-key", now, b) },
-		"signed_with_empty_key": func(b []byte) string { return paddleSignature("", now, b) },
-		"timestamp_too_old":     func(b []byte) string { return paddleSignature(testPaddleHookKey, now.Add(-5*time.Minute), b) },
+		"wrong_secret":          func(b []byte) string { return paddletest.Sign("another-hook-key", now, b) },
+		"signed_with_empty_key": func(b []byte) string { return paddletest.Sign("", now, b) },
+		"timestamp_too_old":     func(b []byte) string { return paddletest.Sign(testPaddleWebhookSecret, now.Add(-5*time.Minute), b) },
 	}
 	for name, signature := range cases {
 		t.Run(name, func(t *testing.T) {
-			e := newEnv(t)
+			e := newEnv(t, withSubscription())
 			acc := e.newAccountWithoutSubscription()
 			body := paddleEvent("evt_1", "subscription.created", paddleStart, subscriptionData("sub_1", acc.ID, "active", testMonthlyPrice))
-			expectError(t, e.postWebhook(body, signature(body)), http.StatusUnauthorized, "INVALID_SIGNATURE")
-			if n := e.count(`SELECT COUNT(*) FROM webhook_events`); n != 0 {
-				t.Errorf("webhook_events rows = %d, want 0", n)
+			expectError(t, e.webhookResponse(body, signature(body)), http.StatusUnauthorized, "INVALID_SIGNATURE")
+			if n := e.count(`SELECT COUNT(*) FROM subscription_webhook_events`); n != 0 {
+				t.Errorf("subscription_webhook_events rows = %d, want 0", n)
 			}
 			if n := e.count(`SELECT COUNT(*) FROM subscriptions`); n != 0 {
 				t.Errorf("subscriptions rows = %d, want 0", n)
@@ -92,13 +93,13 @@ func TestSubEC06_Webhook_BadSignatureIs401(t *testing.T) {
 		})
 	}
 	t.Run("empty_webhook_secret_turns_the_webhook_off", func(t *testing.T) {
-		e := newEnv(t)
+		e := newEnv(t, withSubscription())
 		acc := e.newAccountWithoutSubscription()
 		off := e.variant("", func(c *app.Config) { c.PaddleWebhookSecret = "" })
 		body := paddleEvent("evt_1", "subscription.created", paddleStart, subscriptionData("sub_1", acc.ID, "active", testMonthlyPrice))
-		expectError(t, off.postWebhook(body, paddleSignature("", now, body)), http.StatusServiceUnavailable, "SUBSCRIPTION_DISABLED")
-		if n := off.count(`SELECT COUNT(*) FROM webhook_events`); n != 0 {
-			t.Errorf("webhook_events rows = %d, want 0", n)
+		expectError(t, off.webhookResponse(body, paddletest.Sign("", now, body)), http.StatusServiceUnavailable, "SUBSCRIPTION_DISABLED")
+		if n := off.count(`SELECT COUNT(*) FROM subscription_webhook_events`); n != 0 {
+			t.Errorf("subscription_webhook_events rows = %d, want 0", n)
 		}
 		if n := off.count(`SELECT COUNT(*) FROM subscriptions`); n != 0 {
 			t.Errorf("subscriptions rows = %d, want 0", n)
@@ -115,11 +116,11 @@ func TestSubEC06_Logs_NoPaddleSecrets(t *testing.T) {
 	data := subscriptionData("sub_log", acc.ID, "active", testMonthlyPrice)
 	data["customer_id"] = marker
 	created := paddleEvent("evt_log_1", "subscription.created", paddleStart, data)
-	createdSig := paddleSignature(testPaddleHookKey, time.Now(), created)
+	createdSig := paddletest.Sign(testPaddleWebhookSecret, time.Now(), created)
 	badJSON := []byte(`{"event_id":"` + marker + `"`)
-	badJSONSig := paddleSignature(testPaddleHookKey, time.Now(), badJSON)
+	badJSONSig := paddletest.Sign(testPaddleWebhookSecret, time.Now(), badJSON)
 	big := []byte(`{"pad":"` + marker + strings.Repeat("a", 70*1024) + `"}`)
-	bigSig := paddleSignature(testPaddleHookKey, time.Now(), big)
+	bigSig := paddletest.Sign(testPaddleWebhookSecret, time.Now(), big)
 
 	steps := []struct {
 		name   string
@@ -127,10 +128,10 @@ func TestSubEC06_Logs_NoPaddleSecrets(t *testing.T) {
 		run    func() *response
 	}{
 		{"plans", http.StatusOK, func() *response { return e.do(http.MethodGet, "/v1/plans", "", nil) }},
-		{"signed_webhook", http.StatusOK, func() *response { return e.postWebhook(created, createdSig) }},
-		{"unsigned_webhook", http.StatusUnauthorized, func() *response { return e.postWebhook(created, "") }},
-		{"webhook_not_json", http.StatusBadRequest, func() *response { return e.postWebhook(badJSON, badJSONSig) }},
-		{"webhook_over_64KB", http.StatusRequestEntityTooLarge, func() *response { return e.postWebhook(big, bigSig) }},
+		{"signed_webhook", http.StatusOK, func() *response { return e.webhookResponse(created, createdSig) }},
+		{"unsigned_webhook", http.StatusUnauthorized, func() *response { return e.webhookResponse(created, "") }},
+		{"webhook_not_json", http.StatusBadRequest, func() *response { return e.webhookResponse(badJSON, badJSONSig) }},
+		{"webhook_over_64KB", http.StatusRequestEntityTooLarge, func() *response { return e.webhookResponse(big, bigSig) }},
 		{"webhook_internal_error", http.StatusInternalServerError, func() *response {
 			e.exec(failSubscriptionInsert)
 			defer e.exec(`DROP TRIGGER IF EXISTS test_fail_subscription_insert`)
@@ -154,8 +155,8 @@ func TestSubEC06_Logs_NoPaddleSecrets(t *testing.T) {
 		t.Fatalf("access log has no webhook path; log = %q", out)
 	}
 	secrets := map[string]string{
-		"paddle_api_key":      testSubPaddleKey,
-		"webhook_secret":      testPaddleHookKey,
+		"paddle_api_key":      testPaddleAPIKey,
+		"webhook_secret":      testPaddleWebhookSecret,
 		"signature":           createdSig,
 		"signature_bad_json":  badJSONSig,
 		"signature_over_64KB": bigSig,
@@ -170,7 +171,7 @@ func TestSubEC06_Logs_NoPaddleSecrets(t *testing.T) {
 
 func TestSubEC07_Webhook_RepeatedEventIsNotReapplied(t *testing.T) {
 	t.Run("same_event_id", func(t *testing.T) {
-		e := newEnv(t)
+		e := newEnv(t, withSubscription())
 		acc := e.newAccountWithoutSubscription()
 		expectWebhookOK(t, e.sendWebhook(paddleEvent("evt_1", "subscription.created", paddleStart, subscriptionData("sub_1", acc.ID, "active", testMonthlyPrice))))
 		before := e.tableSnapshot("subscriptions")
@@ -182,21 +183,21 @@ func TestSubEC07_Webhook_RepeatedEventIsNotReapplied(t *testing.T) {
 		if after := e.tableSnapshot("subscriptions"); after != before {
 			t.Errorf("subscriptions changed on a repeated event:\nbefore %s\nafter  %s", before, after)
 		}
-		if n := e.count(`SELECT COUNT(*) FROM webhook_events`); n != 1 {
-			t.Errorf("webhook_events rows = %d, want 1", n)
+		if n := e.count(`SELECT COUNT(*) FROM subscription_webhook_events`); n != 1 {
+			t.Errorf("subscription_webhook_events rows = %d, want 1", n)
 		}
 		if got := e.eventResult("evt_1"); got != "processed" {
 			t.Errorf("result = %q, want processed (the first result is kept)", got)
 		}
 	})
 	t.Run("event_rolled_back_by_500_is_processed_on_retry", func(t *testing.T) {
-		e := newEnv(t)
+		e := newEnv(t, withSubscription())
 		acc := e.newAccountWithoutSubscription()
 		body := paddleEvent("evt_1", "subscription.created", paddleStart, subscriptionData("sub_1", acc.ID, "active", testMonthlyPrice))
 		e.exec(failSubscriptionInsert)
 		expectError(t, e.sendWebhook(body), http.StatusInternalServerError, "INTERNAL_ERROR")
-		if n := e.count(`SELECT COUNT(*) FROM webhook_events`); n != 0 {
-			t.Errorf("webhook_events rows after 500 = %d, want 0 (rolled back)", n)
+		if n := e.count(`SELECT COUNT(*) FROM subscription_webhook_events`); n != 0 {
+			t.Errorf("subscription_webhook_events rows after 500 = %d, want 0 (rolled back)", n)
 		}
 		e.exec(`DROP TRIGGER test_fail_subscription_insert`)
 		expectWebhookOK(t, e.sendWebhook(body))
@@ -211,7 +212,7 @@ func TestSubEC07_Webhook_RepeatedEventIsNotReapplied(t *testing.T) {
 
 func TestSubEC08_Webhook_OlderEventDoesNotOverwrite(t *testing.T) {
 	t.Run("created_arrives_after_updated", func(t *testing.T) {
-		e := newEnv(t)
+		e := newEnv(t, withSubscription())
 		acc := e.newAccountWithoutSubscription()
 		expectWebhookOK(t, e.sendWebhook(paddleEvent("evt_2", "subscription.updated", paddleStart.Add(10*time.Second), subscriptionData("sub_1", acc.ID, "past_due", testMonthlyPrice))))
 		expectWebhookOK(t, e.sendWebhook(paddleEvent("evt_1", "subscription.created", paddleStart, subscriptionData("sub_1", acc.ID, "active", testMonthlyPrice))))
@@ -223,7 +224,7 @@ func TestSubEC08_Webhook_OlderEventDoesNotOverwrite(t *testing.T) {
 		}
 	})
 	t.Run("same_occurred_at_applies_the_later_event", func(t *testing.T) {
-		e := newEnv(t)
+		e := newEnv(t, withSubscription())
 		acc := e.newAccountWithoutSubscription()
 		expectWebhookOK(t, e.sendWebhook(paddleEvent("evt_1", "subscription.created", paddleStart, subscriptionData("sub_1", acc.ID, "active", testMonthlyPrice))))
 		expectWebhookOK(t, e.sendWebhook(paddleEvent("evt_2", "subscription.updated", paddleStart, subscriptionData("sub_1", acc.ID, "past_due", testMonthlyPrice))))
@@ -245,7 +246,7 @@ func TestSubEC09_Webhook_OwnerNotFoundIsUnmatched(t *testing.T) {
 	}
 	for name, data := range cases {
 		t.Run(name, func(t *testing.T) {
-			e := newEnv(t)
+			e := newEnv(t, withSubscription())
 			e.newAccountWithoutSubscription()
 			expectWebhookOK(t, e.sendWebhook(paddleEvent("evt_1", "subscription.created", paddleStart, data())))
 			if got := e.eventResult("evt_1"); got != "unmatched" {
@@ -272,7 +273,7 @@ func TestSubEC10_Webhook_UnhandledEventIsIgnored(t *testing.T) {
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
-			e := newEnv(t)
+			e := newEnv(t, withSubscription())
 			acc := e.newAccountWithoutSubscription()
 			expectWebhookOK(t, e.sendWebhook(body(acc.ID)))
 			if got := e.eventResult("evt_1"); got != "ignored" {
@@ -321,20 +322,20 @@ func TestSubEC20_Webhook_InvalidPayloadIs400(t *testing.T) {
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
-			e := newEnv(t)
+			e := newEnv(t, withSubscription())
 			expectError(t, e.sendWebhook(body), http.StatusBadRequest, "INVALID_PAYLOAD")
-			if n := e.count(`SELECT COUNT(*) FROM webhook_events`); n != 0 {
-				t.Errorf("webhook_events rows = %d, want 0", n)
+			if n := e.count(`SELECT COUNT(*) FROM subscription_webhook_events`); n != 0 {
+				t.Errorf("subscription_webhook_events rows = %d, want 0", n)
 			}
 		})
 	}
 	t.Run("body_over_64KB", func(t *testing.T) {
-		e := newEnv(t)
+		e := newEnv(t, withSubscription())
 		big := []byte(`{"pad":"` + strings.Repeat("a", 70*1024) + `"}`)
 		expectError(t, e.sendWebhook(big), http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE")
-		expectError(t, e.postWebhook(big, "ts=1;h1="+strings.Repeat("0", 64)), http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE")
-		if n := e.count(`SELECT COUNT(*) FROM webhook_events`); n != 0 {
-			t.Errorf("webhook_events rows = %d, want 0", n)
+		expectError(t, e.webhookResponse(big, "ts=1;h1="+strings.Repeat("0", 64)), http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE")
+		if n := e.count(`SELECT COUNT(*) FROM subscription_webhook_events`); n != 0 {
+			t.Errorf("subscription_webhook_events rows = %d, want 0", n)
 		}
 	})
 }

@@ -103,6 +103,7 @@ func newStack(t *testing.T) *stack {
 		KeyEncryptionSecret: strings.Repeat("k", 40),
 		PublicBaseURL:       "http://kit.test",
 		FEBaseURL:           "http://fe.test",
+		StorageDir:          t.TempDir(),
 	}
 	mailer := &captureMailer{}
 	h := app.NewHandler(cfg, db, app.Options{Survey: survey, BcryptCost: bcrypt.MinCost, Logger: logger, MCP: mcpHandler, Mailer: mailer})

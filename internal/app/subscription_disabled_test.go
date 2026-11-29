@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Moadm-harness/BE.moadm/internal/app"
+	"github.com/Moadm-harness/BE.moadm/internal/paddle/paddletest"
 )
 
 // disabledEnv rebuilds the handler of e without a webhook secret, which turns the subscription feature off.
@@ -36,7 +37,7 @@ func TestSubEC26_Disabled_SubscriptionRoutesAre503(t *testing.T) {
 		{"schedule_cancellation", http.MethodPost, cancellationPath, true, nil, nil},
 		{"remove_cancellation", http.MethodDelete, cancellationPath, true, nil, nil},
 		{"get_entitlements", http.MethodGet, "/v1/entitlements", true, nil, nil},
-		{"signed_webhook", http.MethodPost, webhookPath, false, body, []string{signatureHeader, paddleSignature(testPaddleHookKey, time.Now(), body)}},
+		{"signed_webhook", http.MethodPost, webhookPath, false, body, []string{webhookSigHeader, paddletest.Sign(testPaddleWebhookSecret, time.Now(), body)}},
 	}
 	for _, c := range calls {
 		t.Run(c.name, func(t *testing.T) {
@@ -58,8 +59,8 @@ func TestSubEC26_Disabled_SubscriptionRoutesAre503(t *testing.T) {
 	if got := off.tableSnapshot("subscriptions"); got != before {
 		t.Errorf("subscriptions changed:\nbefore %s\nafter  %s", before, got)
 	}
-	if n := off.count(`SELECT COUNT(*) FROM webhook_events`); n != 0 {
-		t.Errorf("webhook_events rows = %d, want 0", n)
+	if n := off.count(`SELECT COUNT(*) FROM subscription_webhook_events`); n != 0 {
+		t.Errorf("subscription_webhook_events rows = %d, want 0", n)
 	}
 	if got := gw.Calls(); len(got) != 0 {
 		t.Errorf("Paddle calls = %+v, want none", got)
@@ -67,7 +68,7 @@ func TestSubEC26_Disabled_SubscriptionRoutesAre503(t *testing.T) {
 }
 
 func TestSubEC26_Disabled_KitRoutesKeepDevResults(t *testing.T) {
-	off := disabledEnv(newEnv(t))
+	off := disabledEnv(newEnv(t, withSubscription()))
 	acc := off.newAccountWithoutSubscription()
 	auth := bearer(acc.Token)
 
@@ -86,7 +87,7 @@ func TestSubEC26_Disabled_KitRoutesKeepDevResults(t *testing.T) {
 }
 
 func TestSubEC26_Disabled_NewHandlerNeedsNoPaddleSettings(t *testing.T) {
-	e := newEnv(t)
+	e := newEnv(t, withSubscription())
 	off := *e
 	off.cfg.PaddleAPIKey, off.cfg.PaddleWebhookSecret = "", ""
 	off.cfg.PaddlePriceIDMonthly, off.cfg.PaddlePriceIDYearly = "", ""

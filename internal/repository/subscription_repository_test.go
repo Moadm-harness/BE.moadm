@@ -58,8 +58,8 @@ func candidate(n int) subscription.Candidate {
 func eventResult(t *testing.T, db *sql.DB, eventID string) string {
 	t.Helper()
 	var result sql.NullString
-	if err := db.QueryRow(`SELECT result FROM webhook_events WHERE event_id = ?`, eventID).Scan(&result); err != nil {
-		t.Errorf("read webhook_events %s: %v", eventID, err)
+	if err := db.QueryRow(`SELECT result FROM subscription_webhook_events WHERE event_id = ?`, eventID).Scan(&result); err != nil {
+		t.Errorf("read subscription_webhook_events %s: %v", eventID, err)
 	}
 	return result.String
 }
@@ -103,8 +103,8 @@ func TestSubEC07_ApplyEvent_RepeatedEventIDIsDuplicate(t *testing.T) {
 	if n := count(t, db, `SELECT COUNT(*) FROM subscriptions WHERE paddle_subscription_id = 'sub_1' AND status = 'active'`); n != 1 {
 		t.Errorf("active sub_1 rows = %d, want 1 (unchanged)", n)
 	}
-	if n := count(t, db, `SELECT COUNT(*) FROM webhook_events`); n != 1 {
-		t.Errorf("webhook_events rows = %d, want 1", n)
+	if n := count(t, db, `SELECT COUNT(*) FROM subscription_webhook_events`); n != 1 {
+		t.Errorf("subscription_webhook_events rows = %d, want 1", n)
 	}
 	if got := eventResult(t, db, "evt_1"); got != string(subscription.ResultProcessed) {
 		t.Errorf("stored result = %q, want processed", got)

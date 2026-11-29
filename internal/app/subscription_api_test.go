@@ -31,7 +31,7 @@ var subscriptionOps = []subscriptionOp{
 }
 
 func TestSubAC06_Plans_ListsProWithBothPrices(t *testing.T) {
-	e := newEnv(t)
+	e := newEnv(t, withSubscription())
 	r := e.do(http.MethodGet, "/v1/plans", "", nil)
 	expectStatus(t, r, http.StatusOK)
 	var body struct {
@@ -63,7 +63,7 @@ func TestSubAC06_Plans_ListsProWithBothPrices(t *testing.T) {
 }
 
 func TestSubAC08_Subscription_NoHistoryIsNull(t *testing.T) {
-	e := newEnv(t)
+	e := newEnv(t, withSubscription())
 	acc := e.newAccountWithoutSubscription()
 	r := e.do(http.MethodGet, subscriptionPath, bearer(acc.Token), nil)
 	expectStatus(t, r, http.StatusOK)
@@ -129,7 +129,7 @@ func TestSubAC11_ChangeInterval_MonthToYear(t *testing.T) {
 }
 
 func TestSubAC13_Entitlements_ActiveGrantsAIKit(t *testing.T) {
-	e := newEnv(t)
+	e := newEnv(t, withSubscription())
 	acc, _ := e.subscribedAccount(storedSub{status: "active"})
 	if got := e.productsOf(acc); got != `["ai-kit"]` {
 		t.Errorf("products = %s, want [\"ai-kit\"]", got)
@@ -139,7 +139,7 @@ func TestSubAC13_Entitlements_ActiveGrantsAIKit(t *testing.T) {
 func TestSubAC14_Entitlements_PastDueOrTrialingGrantsAIKit(t *testing.T) {
 	for _, status := range []string{"past_due", "trialing"} {
 		t.Run(status, func(t *testing.T) {
-			e := newEnv(t)
+			e := newEnv(t, withSubscription())
 			acc, _ := e.subscribedAccount(storedSub{status: status})
 			if got := e.productsOf(acc); got != `["ai-kit"]` {
 				t.Errorf("products = %s, want [\"ai-kit\"]", got)
@@ -149,7 +149,7 @@ func TestSubAC14_Entitlements_PastDueOrTrialingGrantsAIKit(t *testing.T) {
 }
 
 func TestSubEC04_SubscriptionAPIs_RequireValidToken(t *testing.T) {
-	e := newEnv(t)
+	e := newEnv(t, withSubscription())
 	acc := e.newAccountWithoutSubscription()
 	routes := append([]subscriptionOp{
 		{"get_subscription", http.MethodGet, subscriptionPath, nil},
@@ -316,7 +316,7 @@ func TestSubEC17_Entitlements_NoValidSubscriptionIsEmpty(t *testing.T) {
 	}
 	for name, setup := range histories {
 		t.Run(name, func(t *testing.T) {
-			e := newEnv(t)
+			e := newEnv(t, withSubscription())
 			acc := setup(e)
 			if got := e.productsOf(acc); got != `[]` {
 				t.Errorf("products = %s, want []", got)

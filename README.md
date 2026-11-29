@@ -2,6 +2,8 @@
 
 나만의 AI Kit 백엔드입니다. 사용자가 설문에 답하면 서버가 조각을 규칙으로 조합해서 AI Kit을 만듭니다.
 사용자가 Kit을 저장하면 서버는 연결 명령어를 줍니다. AI 도구는 그 명령어의 계정의 키로 Kit 구성표(JSON)를 받습니다.
+AI 프리셋 마켓플레이스도 있습니다. 로그인 사용자가 프리셋(zip 파일 또는 공개 GitHub 저장소)을 등록하면 운영자가 심사합니다.
+승인된 프리셋은 공개되고, 구매자는 결제(Paddle) 또는 0원 구매 뒤에 zip 파일을 제한 없이 다운로드합니다.
 
 ## 필요한 것
 
@@ -18,6 +20,8 @@
    openssl rand -base64 48   # MOADM_KEY_ENCRYPTION_SECRET (JWT 비밀값과 다른 값)
    ```
 
+   Paddle 값은 선택입니다. 없어도 서버는 시작하고, Paddle이 필요한 기능만 503입니다 (아래 "Paddle 준비").
+
 | 이름 | 기본값 | 규칙 |
 |------|--------|------|
 | `MOADM_PORT` | `8080` | 1~65535 |
@@ -29,17 +33,42 @@
 | `MOADM_FE_BASE_URL` | 없음 (필수) | FE의 http(s) URL. 인증 메일의 링크가 `{MOADM_FE_BASE_URL}/verify-email?token=...`이 됩니다 |
 | `MOADM_MAIL_DRIVER` | 없음 (필수) | `resend` 또는 `log`. `log`는 `MOADM_PUBLIC_BASE_URL`이 localhost일 때만 됩니다 (인증 링크가 로그에 남습니다) |
 | `MOADM_RESEND_API_KEY`, `MOADM_RESEND_FROM` | 없음 | `MOADM_MAIL_DRIVER=resend`이면 필수. `MOADM_RESEND_FROM`은 Resend에서 인증한 도메인의 주소입니다 (예: `Moadm <no-reply@mail.example.com>`) |
-| `MOADM_PADDLE_API_KEY` | 없음 (SaaS Info 끔) | 값이 있으면 `/mcp`를 켭니다. 없으면 `/mcp`는 503 `SAASINFO_DISABLED`입니다. 구독 기능도 이 값을 씁니다 (구독 기능을 켜면 필수) |
-| `MOADM_PADDLE_ALLOWED_PRICE_IDS` | 없음 | 쉼표로 나눈 Paddle price id 목록. API key가 있으면 필수입니다 |
-| `MOADM_PADDLE_ENV` | `sandbox` | `sandbox` 또는 `production` |
-| `MOADM_PADDLE_BASE_URL` | `MOADM_PADDLE_ENV`의 Paddle API | 테스트용 주소. `production`이면 https만 됩니다 |
-| `MOADM_PADDLE_WEBHOOK_SECRET` | 없음 (구독 기능 끔) | Paddle webhook의 비밀 키. 값이 있으면 구독 기능을 켭니다. 아래 "구독 (Paddle)"을 보십시오 |
-| `MOADM_PADDLE_PRICE_ID_MONTHLY` | 없음 | 월 결제 price ID (`pri_...`). 구독 기능을 켜면 필수입니다 |
-| `MOADM_PADDLE_PRICE_ID_YEARLY` | 없음 | 연 결제 price ID. 구독 기능을 켜면 필수이고, 월 price ID와 다른 값이어야 합니다 |
+| `MOADM_STORAGE_DIR` | `./data/files` | 프리셋 zip 파일 폴더. 없으면 서버가 만들고, 시작할 때 `tmp/` 폴더를 비웁니다 |
+| `MOADM_PADDLE_API_KEY` | 없음 (SaaS Info·결제 끔) | Paddle Billing API 키. 없으면 `/mcp`는 503 `SAASINFO_DISABLED`, 유료 구매와 Paddle webhook은 503 `PAYMENT_DISABLED`입니다. 구독 기능을 켜면 필수입니다 |
+| `MOADM_PADDLE_ALLOWED_PRICE_IDS` | 없음 | 쉼표로 나눈 Paddle price id 목록 (SaaS Info용). API key가 있으면 필수입니다 |
+| `MOADM_PADDLE_ENV` | `sandbox` | `sandbox` 또는 `production`. 실제 결제에는 `production`을 씁니다 |
+| `MOADM_PADDLE_BASE_URL` | `MOADM_PADDLE_ENV`의 Paddle API | 테스트용 주소 (예: `tools/fakepaddle`의 `http://127.0.0.1:8090`). `production`이면 https만 됩니다 |
+| `MOADM_PADDLE_WEBHOOK_SECRET` | 없음 (결제 끔) | 값이 있으면 32바이트 이상. Paddle 알림 대상(notification destination)의 비밀 키. 구독도 이 값을 씁니다 (구독 기능을 켜면 필수) |
+| `MOADM_PADDLE_PRICE_ID_MONTHLY` | 없음 (구독 기능 끔) | 월 결제 price ID (`pri_...`). 연 price ID와 둘 다 있으면 구독 기능을 켭니다. 아래 "구독 (Paddle)"을 보십시오 |
+| `MOADM_PADDLE_PRICE_ID_YEARLY` | 없음 (구독 기능 끔) | 연 결제 price ID. 월 price ID와 둘 다 있으면 구독 기능을 켭니다. 월 price ID와 다른 값이어야 합니다 |
 
 - 실제 환경 변수가 `secret/.env`의 값보다 우선입니다.
 - Railway Free/Hobby 플랜은 밖으로 나가는 SMTP 포트를 막습니다. 메일은 Resend HTTP API로 보냅니다.
 - `MOADM_KEY_ENCRYPTION_SECRET`을 바꾸면 저장된 계정의 키를 복호화할 수 없습니다. 사용자는 키 교체(`POST /v1/account/key`)로 새 키를 받아야 합니다.
+- 결제는 `MOADM_PADDLE_API_KEY`와 `MOADM_PADDLE_WEBHOOK_SECRET`이 모두 있을 때만 켜집니다. 하나라도 없으면 유료 구매와 Paddle webhook은 503 `PAYMENT_DISABLED`입니다 (설정 상태이므로 `Retry-After`를 보내지 않습니다). 프리셋 등록·심사·조회, 0원 구매, 다운로드는 그대로 동작합니다.
+- `MOADM_PADDLE_WEBHOOK_SECRET`이 32바이트보다 짧거나 `CHANGE_ME_`로 시작하면 서버가 시작하지 않습니다 (약한 비밀값은 위조된 결제 알림을 허용하기 때문입니다).
+- API key를 설정하면 SaaS Info 규칙에 따라 `MOADM_PADDLE_ALLOWED_PRICE_IDS`도 필요합니다. 마켓플레이스 결제만 쓸 때도 같습니다.
+
+### Paddle 준비
+
+1. Paddle 대시보드의 Developer tools > Authentication에서 API 키를 만듭니다 → `MOADM_PADDLE_API_KEY`.
+   - 기본값은 sandbox API입니다. 실제 결제에는 live 키와 `MOADM_PADDLE_ENV=production`을 씁니다.
+2. Developer tools > Notifications에서 알림 대상을 만듭니다.
+   - 주소: `{MOADM_PUBLIC_BASE_URL}/v1/webhooks/paddle`
+   - 이벤트: `transaction.completed`, `adjustment.created`, `adjustment.updated`. 구독 기능을 쓰면 구독 이벤트(`subscription.*`)도 더합니다
+   - 알림 대상의 비밀 키(`pdl_ntfset_...`) → `MOADM_PADDLE_WEBHOOK_SECRET`
+3. Checkout settings에서 Default payment link를 설정하고 승인을 받습니다. 없으면 거래를 만들 수 없습니다.
+
+- 서버는 구매마다 Paddle 거래(`txn_...`)를 만들고 `paddleTransactionId`로 돌려줍니다. FE는 `Paddle.Checkout.open({ transactionId })`로 결제 창을 엽니다.
+- 프리셋 가격은 0원 또는 980원(Paddle의 KRW 최소 결제 금액)~100,000,000원입니다. 1~979원은 등록과 수정에서 400 `INVALID_REQUEST`입니다.
+
+### 운영자 지정
+
+운영자 화면은 없습니다. DB에서 계정의 `is_admin`을 1로 바꿉니다. 바로 적용됩니다 (서버는 요청마다 이 값을 읽습니다).
+
+```bash
+sqlite3 ./data/moadm.db "UPDATE accounts SET is_admin = 1 WHERE email = 'admin@example.com';"
+```
 
 ## 실행
 
@@ -64,6 +93,20 @@ curl http://localhost:8080/healthz   # {"status":"ok"}
 
 SIGINT(Ctrl+C) 또는 SIGTERM을 받으면 진행 중인 요청을 끝낸 뒤에 종료합니다.
 
+### Paddle 없이 로컬에서 결제 흐름 확인
+
+`tools/fakepaddle`은 Paddle API(구독 조회, 거래 생성)를 흉내 내는 테스트용 서버입니다. loopback 주소에서만 실행됩니다.
+
+```bash
+go build -o fakepaddle.exe ./tools/fakepaddle
+./fakepaddle.exe -key test-paddle-key                                 # 127.0.0.1:8090 (-addr로 바꿈)
+MOADM_PADDLE_WEBHOOK_SECRET=... ./fakepaddle.exe -sign < event.json   # Paddle-Signature 헤더 값을 출력
+```
+
+- 서버에는 `MOADM_PADDLE_API_KEY`(`-key`와 같은 값), `MOADM_PADDLE_ALLOWED_PRICE_IDS`(예: `pri_test`), `MOADM_PADDLE_BASE_URL=http://127.0.0.1:8090`, `MOADM_PADDLE_WEBHOOK_SECRET`(32바이트 이상, `-sign`과 같은 값)을 줍니다.
+- fakepaddle은 `Authorization`이 `Bearer {-key}`인 `POST /transactions`에 201과 새 `txn_...`을 줍니다.
+- `-sign`은 실행한 시각으로 서명합니다. 서버는 5분보다 오래된 서명을 거부합니다.
+
 ## 검사
 
 ```bash
@@ -75,7 +118,8 @@ golangci-lint run
 
 ## API
 
-`/mcp`, `/vault/mcp`, `/healthz`를 뺀 모든 경로의 앞에 `/v1`이 있습니다. 에러 본문은 `{"code", "message", "details"?}`입니다. 요청 본문은 최대 64KB입니다.
+`/mcp`, `/vault/mcp`, `/healthz`를 뺀 모든 경로의 앞에 `/v1`이 있습니다. 에러 본문은 `{"code", "message", "details"?}`입니다.
+요청 본문은 최대 64KB입니다. 예외: 프리셋 제출 2개는 파일 50MB + 1MB, Paddle webhook은 1MB입니다.
 
 | Method | Path | 설명 | 인증 |
 |--------|------|------|------|
@@ -95,9 +139,30 @@ golangci-lint run
 | POST | /v1/account/key | 계정의 키 교체 | JWT |
 | DELETE | /v1/account/key | 계정의 키 폐기 | JWT |
 | GET | /v1/remote/kits/{kitId} | Kit 구성표 원격 조회 | 계정의 키 (`Bearer mk_...`) |
+| GET | /v1/presets | 공개 프리셋 목록 (최신순, `cursor`·`limit` 1~100) | 없음 |
+| GET | /v1/presets/{presetId} | 공개 프리셋 상세 | 없음 |
+| POST | /v1/presets | 프리셋 등록 + 첫 버전 제출 (multipart: `title`, `description`, `priceKrw`(0 또는 980~100000000), `sourceType`=`zip`\|`git`, `file` 또는 `repoUrl`·`repoRef`) | JWT |
+| PATCH | /v1/presets/{presetId} | 제목·설명·가격(0 또는 980~100000000)·`listed` 수정 (재심사 없음) | JWT (판매자) |
+| DELETE | /v1/presets/{presetId} | 프리셋 삭제 (soft delete. 기존 구매자는 계속 다운로드) | JWT (판매자) |
+| POST | /v1/presets/{presetId}/versions | 새 버전 제출 (심사 대기 버전은 1개만) | JWT (판매자) |
+| GET | /v1/account/presets | 내 프리셋 (최신 버전과 반려 사유 포함) | JWT |
+| POST | /v1/presets/{presetId}/purchases | 구매 (0원은 바로 `paid`, 유료는 Paddle 거래와 `pending`. 결제가 꺼져 있으면 유료는 503 `PAYMENT_DISABLED`) | JWT |
+| GET | /v1/account/purchases | 내 구매 목록 | JWT |
+| GET | /v1/presets/{presetId}/download | 승인된 최신 zip 다운로드 | JWT (paid 구매자·판매자·운영자) |
+| GET | /v1/admin/preset-versions | 심사 목록 (`status`=`pending`(기본)\|`approved`\|`rejected`) | JWT (운영자) |
+| GET | /v1/admin/preset-versions/{versionId}/download | 심사용 파일 다운로드 | JWT (운영자) |
+| POST | /v1/admin/preset-versions/{versionId}/approve | 승인 | JWT (운영자) |
+| POST | /v1/admin/preset-versions/{versionId}/reject | 반려 (`{"reason"}` 1~1000자) | JWT (운영자) |
+| POST | /v1/webhooks/paddle | Paddle 결제·환불 알림과 구독 알림(`subscription.*`, 아래 "구독 (Paddle)") (결제가 꺼져 있으면 본문을 읽지 않고 503 `PAYMENT_DISABLED`) | `Paddle-Signature` |
 | POST | /mcp | SaaS Info MCP (Streamable HTTP, JSON 응답) | 계정의 키 + 연결된 Paddle 구독 |
 | POST | /vault/mcp | Key Vault MCP (Streamable HTTP, stateless, JSON 응답). 도구 `vault_check` | 계정의 키 (`Bearer mk_...`) |
 | GET | /healthz | 서버 상태 | 없음 |
+
+### 프리셋 파일 규칙
+
+- zip 파일만 받습니다 (50MB 이하, 항목 1~10,000개). GitHub 저장소는 서버가 등록할 때 archive zip으로 내려받아 같은 규칙으로 검사합니다.
+- 거부하는 zip: zip64, 여러 디스크로 나눈 zip, 앞에 데이터를 붙인 zip(자동 압축 해제 형식), 항목 사이에 빈틈이 있는 zip, 위험한 이름(`..` 조각, `/`로 시작, 드라이브 접두사 `C:`, NUL)의 항목.
+- 서버는 압축을 풀지 않습니다. symlink 항목은 거부하지 않으므로, 구매자는 신뢰할 수 있는 도구로 압축을 풉니다.
 
 ## SaaS Info MCP (`/mcp`)
 
@@ -162,10 +227,14 @@ golangci-lint run
 
 설정:
 
-- `MOADM_PADDLE_WEBHOOK_SECRET`에 값이 있으면 구독 기능을 켭니다. 이때 `MOADM_PADDLE_API_KEY`, `MOADM_PADDLE_PRICE_ID_MONTHLY`, `MOADM_PADDLE_PRICE_ID_YEARLY`가 필수입니다. 값이 없거나, 값이 `CHANGE_ME_`로 시작하거나, 두 price ID가 같으면 서버가 시작하지 않습니다.
+- `MOADM_PADDLE_PRICE_ID_MONTHLY`와 `MOADM_PADDLE_PRICE_ID_YEARLY`가 둘 다 있으면 구독 기능을 켭니다. 하나만 있으면 서버가 시작하지 않습니다.
+- 구독 기능을 켜면 `MOADM_PADDLE_API_KEY`와 `MOADM_PADDLE_WEBHOOK_SECRET`(32바이트 이상)이 필수입니다. 값이 없거나, 값이 `CHANGE_ME_`로 시작하거나, 두 price ID가 같으면 서버가 시작하지 않습니다.
 - API key가 있으면 SaaS Info도 켜집니다. 그래서 `MOADM_PADDLE_ALLOWED_PRICE_IDS`도 필요합니다.
 - Paddle 주소는 SaaS Info와 같습니다 (`MOADM_PADDLE_ENV`, `MOADM_PADDLE_BASE_URL`). 구독 기능을 켜면 `MOADM_PADDLE_BASE_URL`에 경로를 쓸 수 없습니다 (`https://host` 또는 `https://host/`만). Paddle SDK가 경로를 버리기 때문입니다.
-- Paddle 대시보드에서 webhook 주소를 `{MOADM_PUBLIC_BASE_URL}/v1/webhooks/paddle`로 등록하고, 구독 이벤트(`subscription.*`)를 보내게 합니다.
+- webhook은 결제와 같은 주소·비밀 키를 씁니다. 위 "Paddle 준비"의 알림 대상에 구독 이벤트(`subscription.*`)를 더합니다.
+- 서명 검사는 결제와 같습니다 (시간 차이 5분까지, 비밀 키 교체 중의 `h1` 여러 개 허용). 본문은 최대 1MB입니다. 처리하면 200 `{}`를 돌려줍니다.
+- 결제가 쓰지 않는 이벤트 중 `event_type`이 `subscription.`으로 시작하는 것만 구독에 반영합니다. 다른 이벤트와 JSON이 아닌 본문은 200 `{}`로 무시합니다. 구독 이벤트의 내용이 틀리면 400 `INVALID_PAYLOAD`입니다.
+- 처리한 구독 이벤트는 `subscription_webhook_events` 테이블에 남깁니다 (결제의 `webhook_events`와 따로). 같은 이벤트 ID는 한 번만 반영합니다.
 - FE는 checkout의 `customData`에 `{"account_id": "<계정 ID>"}`를 넣습니다. 서버는 webhook의 `custom_data.account_id`로 구독의 계정을 찾습니다. 첫 webhook에 이 값이 없거나 그 계정이 없으면 구독을 저장하지 않습니다.
 
 API (규칙은 위 "API"와 같습니다):
@@ -178,7 +247,7 @@ API (규칙은 위 "API"와 같습니다):
 | DELETE | /v1/subscription/cancellation | 취소 예약 철회 | JWT |
 | PATCH | /v1/subscription | 결제 주기 변경. 본문 `{"interval": "month" 또는 "year"}` | JWT |
 | GET | /v1/entitlements | 쓸 수 있는 제품 목록 (`ai-kit`) | JWT |
-| POST | /v1/webhooks/paddle | Paddle webhook 수신 | `Paddle-Signature` |
+| POST | /v1/webhooks/paddle | Paddle webhook 수신 (결제와 같은 주소) | `Paddle-Signature` |
 
 Kit API의 구독 확인 (구독 기능이 켜진 서버):
 
@@ -198,9 +267,10 @@ Kit API의 구독 확인 (구독 기능이 켜진 서버):
 | 502 | `PAYMENT_PROVIDER_ERROR` | Paddle API 호출이 실패했습니다 |
 | 503 | `SUBSCRIPTION_DISABLED` | 구독 기능이 꺼져 있습니다. 설정 상태이므로 `Retry-After`를 보내지 않습니다 |
 
-구독 기능이 꺼진 서버 (`MOADM_PADDLE_WEBHOOK_SECRET` 없음):
+구독 기능이 꺼진 서버 (price ID 2개 없음):
 
-- 위 API 7개는 503 `SUBSCRIPTION_DISABLED`입니다. JWT가 필요한 API는 토큰 검사(401)를 먼저 합니다.
+- 위 API 중 webhook을 뺀 6개는 503 `SUBSCRIPTION_DISABLED`입니다. JWT가 필요한 API는 토큰 검사(401)를 먼저 합니다.
+- webhook은 결제 설정을 따릅니다. 결제가 꺼져 있으면 503 `PAYMENT_DISABLED`입니다. 결제가 켜져 있으면 구독 이벤트는 200 `{}`로 무시합니다.
 - Kit API 4개는 구독을 확인하지 않습니다.
 - 서버는 시작할 때 Info 로그 1줄을 씁니다.
 

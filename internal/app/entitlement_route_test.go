@@ -11,7 +11,7 @@ import (
 func TestSubAC17_KitRoutes_ValidSubscriptionKeepsDevResults(t *testing.T) {
 	for _, status := range []string{"active", "trialing", "past_due"} {
 		t.Run(status, func(t *testing.T) {
-			e := newEnv(t)
+			e := newEnv(t, withSubscription())
 			acc, _ := e.subscribedAccount(storedSub{status: status})
 			k := e.saveKit(acc, nil, answersPy)
 			expectStatus(t, e.do(http.MethodPut, "/v1/kits/"+k.KitID, bearer(acc.Token), map[string]any{"name": "renamed"}), http.StatusOK)
@@ -20,7 +20,7 @@ func TestSubAC17_KitRoutes_ValidSubscriptionKeepsDevResults(t *testing.T) {
 		})
 	}
 	t.Run("newer_subscription_canceled_older_still_valid", func(t *testing.T) {
-		e := newEnv(t)
+		e := newEnv(t, withSubscription())
 		acc := e.newAccountWithoutSubscription()
 		e.insertSubscription(acc.ID, storedSub{paddleID: "sub_old", status: "active", createdAt: paddleStart})
 		e.insertSubscription(acc.ID, storedSub{paddleID: "sub_new", status: "canceled", createdAt: paddleStart.Add(24 * time.Hour)})
@@ -47,7 +47,7 @@ func TestSubEC22_KitRoutes_WithoutValidSubscriptionAre403(t *testing.T) {
 	big := `{"name":"` + strings.Repeat("a", 70*1024) + `","answers":{"tool":["claude"],"lang":["py"]}}`
 
 	t.Run("no_history", func(t *testing.T) {
-		e := newEnv(t)
+		e := newEnv(t, withSubscription())
 		other, _ := e.subscribedAccount(storedSub{status: "active"})
 		otherKit := e.saveKit(other, "theirs", answersPy)
 		acc := e.newAccountWithoutSubscription()
@@ -82,7 +82,7 @@ func TestSubEC22_KitRoutes_WithoutValidSubscriptionAre403(t *testing.T) {
 
 	for _, status := range []string{"canceled", "paused"} {
 		t.Run(status, func(t *testing.T) {
-			e := newEnv(t)
+			e := newEnv(t, withSubscription())
 			acc, paddleID := e.subscribedAccount(storedSub{status: "active"})
 			k := e.saveKit(acc, "mine", answersPy)
 			key := e.connect(acc, k.KitID).AccountKey
@@ -113,7 +113,7 @@ func TestSubEC22_KitRoutes_WithoutValidSubscriptionAre403(t *testing.T) {
 }
 
 func TestSubEC23_KitRoutes_EntitlementLookupErrorIs500(t *testing.T) {
-	e := newEnv(t)
+	e := newEnv(t, withSubscription())
 	acc, _ := e.subscribedAccount(storedSub{status: "active"})
 	k := e.saveKit(acc, nil, answersPy)
 	key := e.connect(acc, k.KitID).AccountKey
@@ -129,7 +129,7 @@ func TestSubEC23_KitRoutes_EntitlementLookupErrorIs500(t *testing.T) {
 
 func TestSubEC25_FreeRoutes_WithoutValidSubscriptionKeepDevResults(t *testing.T) {
 	t.Run("no_history", func(t *testing.T) {
-		e := newEnv(t)
+		e := newEnv(t, withSubscription())
 		acc := e.newAccountWithoutSubscription()
 		auth := bearer(acc.Token)
 		expectStatus(t, e.do(http.MethodGet, "/v1/survey", auth, nil), http.StatusOK)
@@ -142,7 +142,7 @@ func TestSubEC25_FreeRoutes_WithoutValidSubscriptionKeepDevResults(t *testing.T)
 		expectStatus(t, e.do(http.MethodDelete, "/v1/account/key", auth, nil), http.StatusNoContent)
 	})
 	t.Run("canceled_owner", func(t *testing.T) {
-		e := newEnv(t)
+		e := newEnv(t, withSubscription())
 		acc, paddleID := e.subscribedAccount(storedSub{status: "active"})
 		k := e.saveKit(acc, nil, answersPy)
 		e.exec(`UPDATE subscriptions SET status = 'canceled' WHERE paddle_subscription_id = ?`, paddleID)

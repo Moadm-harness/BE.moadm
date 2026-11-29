@@ -1,29 +1,12 @@
 package paddle_test
 
 import (
-	"bytes"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
-	"fmt"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 )
-
-const hookKey = "unit-test-hook-key-7f2c"
-
-func sign(secret string, at time.Time, body []byte) string {
-	mac := hmac.New(sha256.New, []byte(secret))
-	_, _ = fmt.Fprintf(mac, "%d:", at.Unix())
-	mac.Write(body)
-	return fmt.Sprintf("ts=%d;h1=%s", at.Unix(), hex.EncodeToString(mac.Sum(nil)))
-}
 
 func mustTime(t *testing.T, value string) time.Time {
 	t.Helper()
@@ -56,39 +39,20 @@ func eventWith(eventType, occurredAt, data string) []byte {
 	return []byte(`{"event_id":"evt_x","event_type":"` + eventType + `","occurred_at":"` + occurredAt + `","data":` + data + `}`)
 }
 
-func TestSubEC06_WebhookVerifier_RejectsBadSignature(t *testing.T) {
-	body := []byte(createdEvent)
-	now := time.Now()
-	cases := []struct {
-		name    string
-		header  string
-		wantErr bool
+func TestSubAC07_IsSubscriptionEvent(t *testing.T) {
+	cases := map[string]struct {
+		body []byte
+		want bool
 	}{
-		{"valid_signature", sign(hookKey, now, body), false},
-		{"missing_header", "", true},
-		{"malformed_header", "not-a-signature", true},
-		{"wrong_secret", sign("another-hook-key", now, body), true},
-		{"signed_with_empty_key", sign("", now, body), true},
-		{"timestamp_too_old", sign(hookKey, now.Add(-5*time.Minute), body), true},
+		"subscription_created": {[]byte(createdEvent), true},
+		"transaction_event":    {eventWith("transaction.completed", "2026-05-01T00:00:00Z", `{}`), false},
+		"no_event_type":        {[]byte(`{"event_id":"evt_1"}`), false},
+		"not_json":             {[]byte("not json"), false},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPost, "/v1/webhooks/paddle", bytes.NewReader(body))
-			if tc.header != "" {
-				req.Header.Set("Paddle-Signature", tc.header)
-			}
-			err := paddle.NewWebhookVerifier(hookKey).Verify(req)
-			if !tc.wantErr {
-				if err != nil {
-					t.Fatalf("Verify = %v, want nil", err)
-				}
-				if rest, _ := io.ReadAll(req.Body); !bytes.Equal(rest, body) {
-					t.Error("r.Body was not refilled after Verify")
-				}
-				return
-			}
-			if !errors.Is(err, paddle.ErrInvalidSignature) {
-				t.Errorf("Verify = %v, want ErrInvalidSignature", err)
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := paddle.IsSubscriptionEvent(tc.body); got != tc.want {
+				t.Errorf("IsSubscriptionEvent = %v, want %v", got, tc.want)
 			}
 		})
 	}

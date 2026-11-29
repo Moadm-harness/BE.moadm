@@ -3,9 +3,6 @@ package app_test
 import (
 	"bytes"
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -15,19 +12,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Moadm-harness/BE.moadm/internal/paddle/paddletest"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 	"github.com/Moadm-harness/BE.moadm/internal/usecase"
 )
 
-// Test Paddle values differ from the real key formats (pdl_live_..., pdl_ntfset_...) on purpose.
 const (
-	testSubPaddleKey  = "test-paddle-api-key-0001"
-	testPaddleHookKey = "test-paddle-hook-key-0002"
-	testMonthlyPrice  = "pri_test_month_0003"
-	testYearlyPrice   = "pri_test_year_0004"
-	webhookPath       = "/v1/webhooks/paddle"
-	signatureHeader   = "Paddle-Signature"
+	testMonthlyPrice = "pri_test_month_0003"
+	testYearlyPrice  = "pri_test_year_0004"
 )
 
 var (
@@ -81,8 +74,20 @@ func (g *fakeGateway) Calls() []gatewayCall {
 	return append([]gatewayCall(nil), g.calls...)
 }
 
+// withPaddle turns the subscription feature on with gw as the Paddle API.
 func withPaddle(gw usecase.PaddleGateway) envOption {
 	return func(o *envOptions) { o.paddle = gw }
+}
+
+func withSubscription() envOption {
+	return withPaddle(&fakeGateway{})
+}
+
+// enableSubscription sets both price IDs and drops the fake payment provider, so webhooks go through the real Paddle signature check.
+func (e *testEnv) enableSubscription(gw usecase.PaddleGateway) {
+	e.cfg.PaddlePriceIDMonthly, e.cfg.PaddlePriceIDYearly = testMonthlyPrice, testYearlyPrice
+	e.opts.PaddleGateway = gw
+	e.opts.Payment = nil
 }
 
 // snapshotOf is a Paddle answer for paddleID in the current period, updated one hour after paddleStart.
@@ -214,31 +219,15 @@ func (e *testEnv) tableSnapshot(table string) string {
 func (e *testEnv) eventResult(eventID string) string {
 	e.t.Helper()
 	var result string
-	if err := e.db.QueryRow(`SELECT COALESCE(result, '') FROM webhook_events WHERE event_id = ?`, eventID).Scan(&result); err != nil {
-		e.t.Errorf("read webhook_events %s: %v", eventID, err)
+	if err := e.db.QueryRow(`SELECT COALESCE(result, '') FROM subscription_webhook_events WHERE event_id = ?`, eventID).Scan(&result); err != nil {
+		e.t.Errorf("read subscription_webhook_events %s: %v", eventID, err)
 	}
 	return result
 }
 
-// paddleSignature builds a Paddle-Signature header value: ts=<unix>;h1=<HMAC-SHA256 of "<unix>:<body>">.
-func paddleSignature(secret string, at time.Time, body []byte) string {
-	mac := hmac.New(sha256.New, []byte(secret))
-	_, _ = fmt.Fprintf(mac, "%d:", at.Unix())
-	mac.Write(body)
-	return fmt.Sprintf("ts=%d;h1=%s", at.Unix(), hex.EncodeToString(mac.Sum(nil)))
-}
-
-// postWebhook sends body to the webhook path. An empty signature sends no Paddle-Signature header.
-func (e *testEnv) postWebhook(body []byte, signature string) *response {
-	if signature == "" {
-		return e.do(http.MethodPost, webhookPath, "", body)
-	}
-	return e.do(http.MethodPost, webhookPath, "", body, signatureHeader, signature)
-}
-
-// sendWebhook signs body with the server's webhook key at the real current time, because the SDK allows only 5 seconds of skew.
+// sendWebhook signs body with the server's webhook secret at the server clock's current time.
 func (e *testEnv) sendWebhook(body []byte) *response {
-	return e.postWebhook(body, paddleSignature(testPaddleHookKey, time.Now(), body))
+	return e.webhookResponse(body, paddletest.Sign(testPaddleWebhookSecret, e.clock.Now(), body))
 }
 
 func paddleEvent(eventID, eventType string, occurredAt time.Time, data any) []byte {

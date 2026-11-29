@@ -20,6 +20,9 @@ type Fake struct {
 	gate  chan struct{}
 	calls map[string]int
 	total int
+
+	txns    []Transaction
+	txnCode int
 }
 
 type subscription struct {
@@ -93,6 +96,10 @@ func (f *Fake) TotalCalls() int {
 }
 
 func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost && r.URL.Path == transactionsPath {
+		f.createTransaction(w, r)
+		return
+	}
 	if r.Method != http.MethodGet || !strings.HasPrefix(r.URL.Path, subscriptionsPrefix) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": map[string]any{"code": "not_found"}})
 		return

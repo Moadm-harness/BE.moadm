@@ -20,7 +20,7 @@ CREATE TABLE subscriptions (
 
 CREATE INDEX subscriptions_account_created_at ON subscriptions (account_id, created_at);
 
-CREATE TABLE webhook_events (
+CREATE TABLE subscription_webhook_events (
     event_id    TEXT PRIMARY KEY,
     event_type  TEXT NOT NULL,
     occurred_at TEXT NOT NULL,

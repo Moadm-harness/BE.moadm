@@ -6,9 +6,8 @@ import (
 )
 
 var (
-	ErrProvider         = errors.New("paddle provider error")
-	ErrInvalidSignature = errors.New("paddle webhook signature is invalid")
-	ErrInvalidPayload   = errors.New("paddle webhook payload is invalid")
+	ErrProvider       = errors.New("paddle provider error")
+	ErrInvalidPayload = errors.New("paddle webhook payload is invalid")
 )
 
 // Snapshot is the provider-neutral view of a Paddle subscription. AccountID comes from custom_data.account_id.

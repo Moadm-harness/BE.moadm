@@ -4,11 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 	"time"
-
-	sdk "github.com/PaddleHQ/paddle-go-sdk/v6"
 )
 
 const (
@@ -16,38 +13,10 @@ const (
 	accountIDKey            = "account_id"
 )
 
-// WebhookVerifier checks the Paddle-Signature header of webhook requests.
-type WebhookVerifier struct {
-	verifier *sdk.WebhookVerifier
-}
-
-// NewWebhookVerifier returns a WebhookVerifier for the webhook secret.
-func NewWebhookVerifier(secret string) *WebhookVerifier {
-	return &WebhookVerifier{verifier: sdk.NewWebhookVerifier(secret)}
-}
-
-// Verify returns an error that wraps ErrInvalidSignature when the signature is missing or wrong. It refills r.Body.
-func (v *WebhookVerifier) Verify(r *http.Request) error {
-	ok, err := v.verifier.Verify(r)
-	switch {
-	case errors.Is(err, sdk.ErrMissingSignature):
-		return signatureError("missing")
-	case errors.Is(err, sdk.ErrInvalidSignatureFormat):
-		return signatureError("format")
-	case errors.Is(err, sdk.ErrReplayAttack):
-		return signatureError("replay")
-	case err != nil:
-		return fmt.Errorf("%w: %w", ErrInvalidSignature, err)
-	case !ok:
-		// Why: the SDK reports an HMAC mismatch as (false, nil), not as an error.
-		return signatureError("mismatch")
-	}
-	return nil
-}
-
-// Why: the error names only the cause, because the caller logs it and the header value must stay out of logs.
-func signatureError(reason string) error {
-	return fmt.Errorf("%w: %s", ErrInvalidSignature, reason)
+// IsSubscriptionEvent reports whether body is a JSON envelope whose event_type starts with "subscription.".
+func IsSubscriptionEvent(body []byte) bool {
+	var env envelopeJSON
+	return json.Unmarshal(body, &env) == nil && strings.HasPrefix(env.EventType, subscriptionEventPrefix)
 }
 
 type envelopeJSON struct {

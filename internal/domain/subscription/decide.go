@@ -2,7 +2,7 @@ package subscription
 
 import "time"
 
-// Result is the outcome of applying a Paddle observation. It is recorded in webhook_events.result.
+// Result is the outcome of applying a Paddle observation. It is recorded in subscription_webhook_events.result.
 type Result string
 
 const (
@@ -10,7 +10,7 @@ const (
 	ResultStale     Result = "stale"
 	ResultIgnored   Result = "ignored"
 	ResultUnmatched Result = "unmatched"
-	// Why: a repeated event ID keeps its first webhook_events row, so this value is returned but never stored.
+	// Why: a repeated event ID keeps its first subscription_webhook_events row, so this value is returned but never stored.
 	ResultDuplicate Result = "duplicate"
 )
 

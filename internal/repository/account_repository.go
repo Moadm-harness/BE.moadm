@@ -67,3 +67,12 @@ func (r *AccountRepository) Exists(ctx context.Context, id string) (bool, error)
 	}
 	return n > 0, nil
 }
+
+// IsAdmin reports whether the account with id is an operator. A missing account is not one.
+func (r *AccountRepository) IsAdmin(ctx context.Context, id string) (bool, error) {
+	var n int
+	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM accounts WHERE id = ? AND is_admin = 1`, id).Scan(&n); err != nil {
+		return false, fmt.Errorf("read account is_admin: %w", err)
+	}
+	return n > 0, nil
+}

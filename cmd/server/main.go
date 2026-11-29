@@ -43,6 +43,9 @@ func run(logger *slog.Logger) error {
 	if cfg.PlainHTTPOutsideLocalhost() {
 		logger.Warn("MOADM_PUBLIC_BASE_URL uses plain http for a non-localhost host; connection commands will send account keys unencrypted")
 	}
+	if !cfg.MarketplacePaymentEnabled() {
+		logger.Info("marketplace payments disabled; paid purchases and the Paddle webhook answer 503 until MOADM_PADDLE_API_KEY and MOADM_PADDLE_WEBHOOK_SECRET are set")
+	}
 	s, err := catalog.Load()
 	if err != nil {
 		return err
@@ -77,7 +80,7 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	if !cfg.SubscriptionEnabled() {
-		logger.Info("subscription disabled; subscription APIs answer 503 and kit APIs skip the subscription check until MOADM_PADDLE_WEBHOOK_SECRET is set")
+		logger.Info("subscription disabled; subscription APIs answer 503 and kit APIs skip the subscription check until MOADM_PADDLE_PRICE_ID_MONTHLY and MOADM_PADDLE_PRICE_ID_YEARLY are set")
 	}
 
 	srv := &http.Server{

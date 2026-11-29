@@ -48,7 +48,7 @@ func (r *SubscriptionRepository) ApplyEvent(ctx context.Context, ev subscription
 	}
 	defer rollback(tx, &err)
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO webhook_events (event_id, event_type, occurred_at, received_at) VALUES (?, ?, ?, ?)
+		`INSERT INTO subscription_webhook_events (event_id, event_type, occurred_at, received_at) VALUES (?, ?, ?, ?)
 		 ON CONFLICT (event_id) DO NOTHING`,
 		ev.ID, ev.Type, clock.Format(ev.OccurredAt), clock.Format(cand.Now))
 	if err != nil {
@@ -66,7 +66,7 @@ func (r *SubscriptionRepository) ApplyEvent(ctx context.Context, ev subscription
 				return "", err
 			}
 		}
-		if _, err = tx.ExecContext(ctx, `UPDATE webhook_events SET result = ? WHERE event_id = ?`, string(result), ev.ID); err != nil {
+		if _, err = tx.ExecContext(ctx, `UPDATE subscription_webhook_events SET result = ? WHERE event_id = ?`, string(result), ev.ID); err != nil {
 			return "", fmt.Errorf("record webhook event result: %w", err)
 		}
 	}

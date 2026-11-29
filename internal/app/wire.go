@@ -17,6 +17,8 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/domain/subscription"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/filestore"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/gitfetch"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/hash"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/mail"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
@@ -34,7 +36,16 @@ const DefaultBcryptCost = 12
 // DefaultHashWaitTimeout is how long a request waits for a free bcrypt slot before SERVICE_BUSY.
 const DefaultHashWaitTimeout = 5 * time.Second
 
-const maxBodyBytes = 64 << 10
+// DefaultMaxFileBytes is the largest preset zip, uploaded or downloaded from GitHub.
+const DefaultMaxFileBytes = 50 << 20
+
+// DefaultArchiveWaitTimeout is how long a submission waits for a free zip check slot before SERVICE_BUSY.
+const DefaultArchiveWaitTimeout = 10 * time.Second
+
+const (
+	archiveSlots       = 2
+	multipartAllowance = 1 << 20
+)
 
 // Options holds dependencies that tests can replace.
 type Options struct {
@@ -50,6 +61,13 @@ type Options struct {
 	MCP http.Handler
 	// Mailer sends verification mail. nil builds the driver that Config.MailDriver names.
 	Mailer mail.Sender
+
+	FileStore          usecase.FileStore
+	RepoFetcher        usecase.RepoFetcher
+	Payment            usecase.PaymentProvider
+	MaxFileBytes       int64
+	ArchiveLimiter     *hash.Limiter
+	ArchiveWaitTimeout time.Duration
 
 	PaddleGateway usecase.PaddleGateway
 }
@@ -67,6 +85,16 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 		panic(fmt.Sprintf("app: %v", err))
 	}
 
+	payment, paymentOn := paymentFor(cfg, opts)
+	files := opts.FileStore
+	if files == nil {
+		store, err := filestore.Open(cfg.StorageDir)
+		if err != nil {
+			panic(fmt.Sprintf("app: open preset file store: %v", err))
+		}
+		files = store
+	}
+
 	mailer := opts.Mailer
 	if mailer == nil {
 		mailer = newMailer(cfg, log)
@@ -74,24 +102,37 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 
 	kits := repository.NewKitRepository(db)
 	accounts := repository.NewAccountRepository(db)
+	presets := repository.NewPresetRepository(db)
+	purchases := repository.NewPurchaseRepository(db)
 	verifyUsecase := usecase.NewEmailVerificationUsecase(accounts, repository.NewVerificationRepository(db), mailer, cfg.FEBaseURL, opts.Clock, opts.Rand, log)
 	authUsecase := usecase.NewAuthUsecase(accounts, hasher, token.NewJWT(cfg.JWTSecret), opts.Clock, opts.Rand, verifyUsecase)
 	connUsecase := usecase.NewConnectionUsecase(kits, repository.NewAccountKeyRepository(db), opts.Survey, keyCipher, opts.Clock, opts.Rand)
-	subscriptionAPI, webhook, requireAIKit := newSubscription(cfg, db, opts)
+	gate := usecase.ArchiveGate{Limiter: opts.ArchiveLimiter, Wait: opts.ArchiveWaitTimeout}
+	presetUsecase := usecase.NewPresetUsecase(presets, files, opts.RepoFetcher, gate, opts.MaxFileBytes, opts.Clock, opts.Rand)
+	subscriptionAPI, subscriptionHook, requireAIKit := newSubscription(cfg, db, opts, paymentOn)
+	var webhooks *rest.WebhookHandler
+	if paymentOn {
+		webhooks = rest.NewWebhookHandler(usecase.NewPaymentWebhookUsecase(purchases, payment, opts.Clock), log).WithIgnoredEventHook(subscriptionHook)
+	}
 
-	h := newRouter(routes{
-		auth:       rest.NewAuthHandler(authUsecase, verifyUsecase, log),
-		survey:     rest.NewSurveyHandler(usecase.NewSurveyUsecase(opts.Survey), log),
-		kits:       rest.NewKitHandler(usecase.NewKitUsecase(kits, opts.Survey, opts.Clock, opts.Rand), log),
-		connection: rest.NewConnectionHandler(connUsecase, cfg.PublicBaseURL, log),
-		remote:     rest.NewRemoteHandler(connUsecase, log),
-		vaultMCP:   mcpapi.New(mcpapi.Config{Tools: []mcpapi.ToolSpec{mcpapi.DiagTool()}, Logger: log}),
-		requireJWT: middleware.RequireJWT(authUsecase, log),
-		requireKey: middleware.RequireAccountKey(connUsecase, log),
-		mcp:        opts.MCP,
+	h, limitFor := newRouter(routes{
+		auth:         rest.NewAuthHandler(authUsecase, verifyUsecase, log),
+		survey:       rest.NewSurveyHandler(usecase.NewSurveyUsecase(opts.Survey), log),
+		kits:         rest.NewKitHandler(usecase.NewKitUsecase(kits, opts.Survey, opts.Clock, opts.Rand), log),
+		connection:   rest.NewConnectionHandler(connUsecase, cfg.PublicBaseURL, log),
+		remote:       rest.NewRemoteHandler(connUsecase, log),
+		presets:      rest.NewPresetHandler(presetUsecase, usecase.NewPresetDownloadUsecase(presets, purchases, accounts, files), log),
+		reviews:      rest.NewPresetReviewHandler(usecase.NewPresetReviewUsecase(presets, files, opts.Clock), log),
+		purchases:    rest.NewPurchaseHandler(usecase.NewPurchaseUsecase(presets, purchases, payment, opts.Clock, opts.Rand), log),
+		webhooks:     webhooks,
+		vaultMCP:     mcpapi.New(mcpapi.Config{Tools: []mcpapi.ToolSpec{mcpapi.DiagTool()}, Logger: log}),
+		requireJWT:   middleware.RequireJWT(authUsecase, log),
+		requireKey:   middleware.RequireAccountKey(connUsecase, log),
+		requireAdmin: middleware.RequireAdmin(authUsecase, log),
+		submitLimit:  opts.MaxFileBytes + multipartAllowance,
+		mcp:          opts.MCP,
 
 		subscription: subscriptionAPI,
-		webhook:      webhook,
 		requireAIKit: requireAIKit,
 	}, log)
 	h = middleware.CORS(cfg.CORSAllowedOrigins)(h)
@@ -99,7 +140,7 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 	h = middleware.Recover(log)(h)
 	h = middleware.AccessLog(log)(h)
 	// Why: BodyLimit is outermost so MaxBytesReader gets the server's own ResponseWriter, not the access log wrapper.
-	return middleware.BodyLimit(maxBodyBytes)(h)
+	return middleware.BodyLimitFunc(limitFor)(h)
 }
 
 func newMailer(cfg Config, log *slog.Logger) mail.Sender {
@@ -141,16 +182,32 @@ func (o Options) withDefaults() Options {
 	if o.MigrationsFS == nil {
 		o.MigrationsFS = EmbeddedMigrations()
 	}
+	if o.RepoFetcher == nil {
+		o.RepoFetcher = gitfetch.New()
+	}
+	if o.MaxFileBytes <= 0 {
+		o.MaxFileBytes = DefaultMaxFileBytes
+	}
+	if o.ArchiveLimiter == nil {
+		o.ArchiveLimiter = hash.NewLimiter(archiveSlots)
+	}
+	if o.ArchiveWaitTimeout <= 0 {
+		o.ArchiveWaitTimeout = DefaultArchiveWaitTimeout
+	}
 	return o
 }
 
-// Why: without a webhook secret nothing Paddle-related is built, so the subscription routes answer 503 and the kit APIs skip the check.
-func newSubscription(cfg Config, db *sql.DB, opts Options) (*rest.SubscriptionHandler, *rest.PaddleWebhookHandler, func(http.Handler) http.Handler) {
+// Why: without both price IDs nothing subscription-related is built, so the subscription routes answer 503 and the kit APIs skip the check.
+func newSubscription(cfg Config, db *sql.DB, opts Options, paymentOn bool) (*rest.SubscriptionHandler, rest.IgnoredEventHook, func(http.Handler) http.Handler) {
 	if !cfg.SubscriptionEnabled() {
 		return nil, nil, func(next http.Handler) http.Handler { return next }
 	}
 	if err := checkPaddleSettings(cfg); err != nil {
 		panic(fmt.Sprintf("app: %v", err))
+	}
+	// Why: subscription events arrive only through the payment webhook handler, so without payments they would never be applied.
+	if !paymentOn {
+		panic("app: the subscription price IDs are set but payments are off; set the Paddle API key and webhook secret")
 	}
 	gateway := opts.PaddleGateway
 	if gateway == nil {
@@ -164,7 +221,7 @@ func newSubscription(cfg Config, db *sql.DB, opts Options) (*rest.SubscriptionHa
 	catalog := subscription.NewCatalog(cfg.PaddlePriceIDMonthly, cfg.PaddlePriceIDYearly)
 	subs := usecase.NewSubscriptionUsecase(repository.NewSubscriptionRepository(db), gateway, catalog, opts.Clock, opts.Rand)
 	return rest.NewSubscriptionHandler(subs, log),
-		rest.NewPaddleWebhookHandler(subs, paddle.NewWebhookVerifier(cfg.PaddleWebhookSecret), log),
+		rest.SubscriptionWebhookHook(subs),
 		middleware.RequireEntitlement(subs, subscription.ProductAIKit, log)
 }
 

@@ -78,7 +78,7 @@ func TestSubAC15_Migration_UpgradeFromV1(t *testing.T) {
 	if !slices.Equal(versions, []int{1, 2, 3, 4}) {
 		t.Errorf("schema_migrations = %v, want [1 2 3 4]", versions)
 	}
-	for _, table := range []string{"subscriptions", "webhook_events"} {
+	for _, table := range []string{"subscriptions", "subscription_webhook_events"} {
 		if n := countRows(t, db2, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table); n != 1 {
 			t.Errorf("table %s count = %d, want 1", table, n)
 		}
@@ -89,7 +89,7 @@ func TestSubAC15_Migration_UpgradeFromV1(t *testing.T) {
 }
 
 func TestSubAC16_CORS_PreflightAllowsPatch(t *testing.T) {
-	e := newEnv(t, withCORS(allowedOrigin))
+	e := newEnv(t, withSubscription(), withCORS(allowedOrigin))
 	r := e.do(http.MethodOptions, subscriptionPath, "", nil,
 		"Origin", allowedOrigin,
 		"Access-Control-Request-Method", http.MethodPatch,
@@ -106,7 +106,7 @@ func TestSubAC16_CORS_PreflightAllowsPatch(t *testing.T) {
 }
 
 func TestSubEC21_CORS_OtherOriginGetsNoGrant(t *testing.T) {
-	e := newEnv(t, withCORS(allowedOrigin))
+	e := newEnv(t, withSubscription(), withCORS(allowedOrigin))
 	const evil = "https://evil.example.com"
 	cases := map[string]*response{
 		"other_origin_preflight": e.do(http.MethodOptions, subscriptionPath, "", nil, "Origin", evil, "Access-Control-Request-Method", http.MethodPatch),
@@ -252,7 +252,7 @@ func TestSubEC24_NewHandler_RejectsInvalidPaddleSettings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			e := newEnv(t)
+			e := newEnv(t, withSubscription())
 			cfg := e.cfg
 			tc.mutate(&cfg)
 			msg, panicked := panicMessage(func() { app.NewHandler(cfg, e.db, e.opts) })
@@ -262,7 +262,7 @@ func TestSubEC24_NewHandler_RejectsInvalidPaddleSettings(t *testing.T) {
 			if !slices.ContainsFunc(tc.named, func(n string) bool { return strings.Contains(msg, n) }) {
 				t.Errorf("panic %q names none of %v", msg, tc.named)
 			}
-			for _, value := range []string{testSubPaddleKey, testPaddleHookKey, testMonthlyPrice, testYearlyPrice} {
+			for _, value := range []string{testPaddleAPIKey, testPaddleWebhookSecret, testMonthlyPrice, testYearlyPrice} {
 				if strings.Contains(msg, value) {
 					t.Errorf("panic %q contains a configured value", msg)
 				}
