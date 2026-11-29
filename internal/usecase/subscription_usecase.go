@@ -109,6 +109,41 @@ func (u *SubscriptionUsecase) EntitledProducts(ctx context.Context, accountID st
 	return u.catalog.Products(current.PlanCode), nil
 }
 
+// Backfill copies the Paddle state of paddleSubscriptionID into the subscriptions table for accountID.
+// Why: subscriptions linked by the old CLI may lack custom_data.account_id, so the linked account overrides it.
+// The Paddle updated_at is the version, so a later webhook still wins and running it again changes nothing.
+func (u *SubscriptionUsecase) Backfill(ctx context.Context, accountID, paddleSubscriptionID string) (subscription.Result, error) {
+	snap, err := u.gateway.GetSubscription(ctx, paddleSubscriptionID)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrPaymentProvider, err)
+	}
+	if snap.ID != paddleSubscriptionID || snap.UpdatedAt.IsZero() {
+		return "", fmt.Errorf("%w: Paddle 응답의 구독 ID 또는 updated_at이 올바르지 않습니다", ErrPaymentProvider)
+	}
+	snap.AccountID = accountID
+	cand, err := u.candidate()
+	if err != nil {
+		return "", err
+	}
+	result, err := u.subs.ApplyObservation(ctx, observationOf(snap), snap.UpdatedAt.UnixMicro(), cand, u.decide)
+	if err != nil {
+		return "", fmt.Errorf("구독 %s 반영 실패: %w", paddleSubscriptionID, err)
+	}
+	if result != subscription.ResultProcessed && result != subscription.ResultStale {
+		return result, nil
+	}
+	// Why: Decide keeps the account of an existing row, so a webhook that stored this subscription under another
+	// account would leave the linked account without access while the result still says processed.
+	row, err := u.subs.FindByPaddleID(ctx, paddleSubscriptionID)
+	if err != nil {
+		return "", fmt.Errorf("구독 %s 반영 후 조회 실패: %w", paddleSubscriptionID, err)
+	}
+	if row.AccountID != accountID {
+		return "", fmt.Errorf("%w: 구독 %s는 이미 다른 계정(%s)에 저장되어 있습니다", ErrSubscriptionOwnedByOther, paddleSubscriptionID, row.AccountID)
+	}
+	return result, nil
+}
+
 // ProcessWebhook records a verified Paddle event once and applies its subscription state.
 func (u *SubscriptionUsecase) ProcessWebhook(ctx context.Context, ev paddle.Event) (subscription.Result, error) {
 	cand, err := u.candidate()

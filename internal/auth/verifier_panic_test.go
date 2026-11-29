@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/Moadm-harness/BE.moadm/internal/auth"
-	"github.com/Moadm-harness/BE.moadm/internal/paddle"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 )
 
 const panicSubID = "sub_01h8bx3q9z7k5m2n4p6r8t0v2w"

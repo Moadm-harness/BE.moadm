@@ -35,7 +35,7 @@ func (c Catalog) Plans() []Plan {
 	return []Plan{{
 		Code:     PlanPro,
 		Name:     planProName,
-		Products: []string{ProductAIKit},
+		Products: []string{ProductAIKit, ProductSaaSInfo},
 		Prices: []Price{
 			{Interval: IntervalMonth, PaddlePriceID: c.monthlyPriceID},
 			{Interval: IntervalYear, PaddlePriceID: c.yearlyPriceID},

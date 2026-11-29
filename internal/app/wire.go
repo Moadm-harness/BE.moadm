@@ -25,6 +25,7 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/platform/token"
 	"github.com/Moadm-harness/BE.moadm/internal/repository"
 	"github.com/Moadm-harness/BE.moadm/internal/rest"
+	"github.com/Moadm-harness/BE.moadm/internal/rest/httpx"
 	"github.com/Moadm-harness/BE.moadm/internal/rest/mcpapi"
 	"github.com/Moadm-harness/BE.moadm/internal/rest/middleware"
 	"github.com/Moadm-harness/BE.moadm/internal/usecase"
@@ -109,7 +110,7 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 	connUsecase := usecase.NewConnectionUsecase(kits, repository.NewAccountKeyRepository(db), opts.Survey, keyCipher, opts.Clock, opts.Rand)
 	gate := usecase.ArchiveGate{Limiter: opts.ArchiveLimiter, Wait: opts.ArchiveWaitTimeout}
 	presetUsecase := usecase.NewPresetUsecase(presets, files, opts.RepoFetcher, gate, opts.MaxFileBytes, opts.Clock, opts.Rand)
-	subscriptionAPI, subscriptionHook, requireAIKit := newSubscription(cfg, db, opts, paymentOn)
+	subscriptionAPI, subscriptionHook, requireAIKit, requireSaaSInfo := newSubscription(cfg, db, opts, paymentOn)
 	var webhooks *rest.WebhookHandler
 	if paymentOn {
 		webhooks = rest.NewWebhookHandler(usecase.NewPaymentWebhookUsecase(purchases, payment, opts.Clock), log).WithIgnoredEventHook(subscriptionHook)
@@ -132,8 +133,9 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 		submitLimit:  opts.MaxFileBytes + multipartAllowance,
 		mcp:          opts.MCP,
 
-		subscription: subscriptionAPI,
-		requireAIKit: requireAIKit,
+		subscription:    subscriptionAPI,
+		requireAIKit:    requireAIKit,
+		requireSaaSInfo: requireSaaSInfo,
 	}, log)
 	h = middleware.CORS(cfg.CORSAllowedOrigins)(h)
 	h = middleware.SecurityHeaders(h)
@@ -198,9 +200,17 @@ func (o Options) withDefaults() Options {
 }
 
 // Why: without both price IDs nothing subscription-related is built, so the subscription routes answer 503 and the kit APIs skip the check.
-func newSubscription(cfg Config, db *sql.DB, opts Options, paymentOn bool) (*rest.SubscriptionHandler, rest.IgnoredEventHook, func(http.Handler) http.Handler) {
+func newSubscription(cfg Config, db *sql.DB, opts Options, paymentOn bool) (*rest.SubscriptionHandler, rest.IgnoredEventHook, func(http.Handler) http.Handler, func(http.Handler) http.Handler) {
 	if !cfg.SubscriptionEnabled() {
-		return nil, nil, func(next http.Handler) http.Handler { return next }
+		passThrough := func(next http.Handler) http.Handler { return next }
+		// Why: /mcp is a paid feature, so without subscription settings it answers 503 even if a caller mounts a handler.
+		log := opts.Logger
+		denySaaSInfo := func(http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				httpx.RespondError(w, r, log, httpx.ErrSaaSInfoDisabled)
+			})
+		}
+		return nil, nil, passThrough, denySaaSInfo
 	}
 	if err := checkPaddleSettings(cfg); err != nil {
 		panic(fmt.Sprintf("app: %v", err))
@@ -222,7 +232,8 @@ func newSubscription(cfg Config, db *sql.DB, opts Options, paymentOn bool) (*res
 	subs := usecase.NewSubscriptionUsecase(repository.NewSubscriptionRepository(db), gateway, catalog, opts.Clock, opts.Rand)
 	return rest.NewSubscriptionHandler(subs, log),
 		rest.SubscriptionWebhookHook(subs),
-		middleware.RequireEntitlement(subs, subscription.ProductAIKit, log)
+		middleware.RequireEntitlement(subs, subscription.ProductAIKit, log),
+		middleware.RequireEntitlement(subs, subscription.ProductSaaSInfo, log)
 }
 
 // Why: a Config that skipped LoadConfig is checked too, so the subscription feature never runs with missing or equal price IDs.

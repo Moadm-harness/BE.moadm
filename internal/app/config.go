@@ -37,11 +37,10 @@ type Config struct {
 	CORSAllowedOrigins  []string
 	StorageDir          string
 
-	PaddleAPIKey          string
-	PaddleEnv             string
-	PaddleBaseURL         string
-	PaddleAllowedPriceIDs []string
-	PaddleWebhookSecret   string
+	PaddleAPIKey        string
+	PaddleEnv           string
+	PaddleBaseURL       string
+	PaddleWebhookSecret string
 
 	FEBaseURL    string
 	MailDriver   string
@@ -50,6 +49,9 @@ type Config struct {
 
 	PaddlePriceIDMonthly string
 	PaddlePriceIDYearly  string
+
+	// IgnoredSettings names removed environment variables that are still set, so the server can warn about them.
+	IgnoredSettings []string
 }
 
 // LoadConfig reads and validates configuration through lookup.

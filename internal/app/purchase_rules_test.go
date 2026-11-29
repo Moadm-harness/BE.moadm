@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/Moadm-harness/BE.moadm/internal/domain/purchase"
-	"github.com/Moadm-harness/BE.moadm/internal/paddle/paddletest"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle/paddletest"
 )
 
 // hookPayment runs before on every CreateTransaction call, so a test can change the preset in the middle of a purchase.

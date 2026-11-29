@@ -40,6 +40,9 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	for _, name := range cfg.IgnoredSettings {
+		logger.Warn("ignored setting; it was removed, set MOADM_PADDLE_PRICE_ID_MONTHLY and MOADM_PADDLE_PRICE_ID_YEARLY instead (they also turn /mcp on)", "name", name)
+	}
 	if cfg.PlainHTTPOutsideLocalhost() {
 		logger.Warn("MOADM_PUBLIC_BASE_URL uses plain http for a non-localhost host; connection commands will send account keys unencrypted")
 	}
@@ -116,18 +119,15 @@ func run(logger *slog.Logger) error {
 
 func mountSaaSInfo(ctx context.Context, cfg app.Config, db *sql.DB, providers []saasinfo.Provider, logger *slog.Logger, opts *app.Options) error {
 	if !cfg.SaaSInfoEnabled() {
-		logger.Info("saas info disabled; /mcp answers 503 until MOADM_PADDLE_API_KEY is set")
+		logger.Info("saas info disabled; /mcp answers 503 until the subscription settings (Paddle API key, webhook secret, price IDs) are set")
 		return nil
 	}
 	if cfg.PaddleBaseURL != "" && cfg.PaddleEnv == app.PaddleEnvProduction {
 		logger.Warn("MOADM_PADDLE_BASE_URL overrides the production Paddle API")
 	}
 	h, err := wire.NewMCPHandler(ctx, db, wire.Config{
-		PaddleAPIKey:    cfg.PaddleAPIKey,
-		PaddleBaseURL:   cfg.PaddleAPIBaseURL(),
-		AllowedPriceIDs: cfg.PaddleAllowedPriceIDs,
-		Providers:       providers,
-		Logger:          logger,
+		Providers: providers,
+		Logger:    logger,
 	})
 	if err != nil {
 		return err

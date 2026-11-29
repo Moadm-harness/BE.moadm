@@ -60,8 +60,9 @@ type SubscriptionRepository interface {
 	FindByPaddleID(ctx context.Context, paddleSubscriptionID string) (subscription.Subscription, error)
 }
 
-// PaddleGateway changes subscriptions through the Paddle API.
+// PaddleGateway reads and changes subscriptions through the Paddle API.
 type PaddleGateway interface {
+	GetSubscription(ctx context.Context, paddleSubscriptionID string) (paddle.Snapshot, error)
 	CancelAtPeriodEnd(ctx context.Context, paddleSubscriptionID string) (paddle.Snapshot, error)
 	RemoveScheduledChange(ctx context.Context, paddleSubscriptionID string) (paddle.Snapshot, error)
 	ChangePrice(ctx context.Context, paddleSubscriptionID, priceID string) (paddle.Snapshot, error)

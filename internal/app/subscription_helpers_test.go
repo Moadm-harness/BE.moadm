@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moadm-harness/BE.moadm/internal/paddle/paddletest"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle/paddletest"
 	"github.com/Moadm-harness/BE.moadm/internal/usecase"
 )
 
@@ -54,6 +54,10 @@ func (g *fakeGateway) record(c gatewayCall) (paddle.Snapshot, error) {
 	defer g.mu.Unlock()
 	g.calls = append(g.calls, c)
 	return g.snap, g.err
+}
+
+func (g *fakeGateway) GetSubscription(_ context.Context, id string) (paddle.Snapshot, error) {
+	return g.record(gatewayCall{"get", id, ""})
 }
 
 func (g *fakeGateway) CancelAtPeriodEnd(_ context.Context, id string) (paddle.Snapshot, error) {

@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/Moadm-harness/BE.moadm/internal/domain/purchase"
-	"github.com/Moadm-harness/BE.moadm/internal/paddle"
-	"github.com/Moadm-harness/BE.moadm/internal/paddle/paddletest"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle/paddletest"
 )
 
 const txnAPIKey = "pdl_sdbx_apikey_test_0123456789"

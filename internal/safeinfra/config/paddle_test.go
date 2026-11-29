@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Moadm-harness/BE.moadm/internal/paddle"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 )
 
 func prodPaddleEnv() map[string]string {

@@ -164,6 +164,35 @@ func TestSubAC11_Gateway_ChangePrice(t *testing.T) {
 	}
 }
 
+func TestGateway_GetSubscription(t *testing.T) {
+	api := newFakePaddleAPI(t, http.StatusOK, subscriptionResponse(`null`, "pri_month", "2026-05-01T01:00:00Z"))
+	sub, err := newGateway(t, api.srv.URL).GetSubscription(context.Background(), "sub_1")
+	if err != nil {
+		t.Fatalf("GetSubscription: %v", err)
+	}
+	req := api.only(t)
+	if req.Method != http.MethodGet || req.Path != "/subscriptions/sub_1" {
+		t.Errorf("request = %s %s, want GET /subscriptions/sub_1", req.Method, req.Path)
+	}
+	if req.Auth != "Bearer "+gatewayKey {
+		t.Errorf("Authorization = %q, want the API key as a Bearer token", req.Auth)
+	}
+	if sub.ID != "sub_1" || sub.Status != "active" || sub.CustomerID != "ctm_1" || len(sub.PriceIDs) != 1 || sub.PriceIDs[0] != "pri_month" {
+		t.Errorf("snapshot = %+v, want active sub_1 of ctm_1 with pri_month", sub)
+	}
+	if !sub.UpdatedAt.Equal(mustTime(t, "2026-05-01T01:00:00Z")) {
+		t.Errorf("UpdatedAt = %v, want the Paddle updated_at", sub.UpdatedAt)
+	}
+}
+
+func TestGateway_GetSubscription_FailureIsProviderError(t *testing.T) {
+	api := newFakePaddleAPI(t, http.StatusNotFound, `{"error":{"type":"request_error","code":"not_found","detail":"gone","documentation_url":""},"meta":{"request_id":"req_1"}}`)
+	_, err := newGateway(t, api.srv.URL).GetSubscription(context.Background(), "sub_1")
+	if !errors.Is(err, paddle.ErrProvider) {
+		t.Errorf("error = %v, want ErrProvider", err)
+	}
+}
+
 func TestSubEC16_Gateway_FailuresAreProviderErrors(t *testing.T) {
 	const apiError = `{"error":{"type":"api_error","code":"internal_error","detail":"boom","documentation_url":""},"meta":{"request_id":"req_1"}}`
 	calls := map[string]func(*paddle.Gateway, context.Context) error{
