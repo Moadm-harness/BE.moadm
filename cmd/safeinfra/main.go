@@ -1,0 +1,88 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/app"
+	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/config"
+	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/store"
+)
+
+type systemClock struct{}
+
+func (systemClock) Now() time.Time { return time.Now() }
+
+func main() {
+	if err := run(); err != nil {
+		slog.Error("safeinfra stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	log := slog.Default()
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	db, err := store.Open(cfg.DatabasePath)
+	if err != nil {
+		return fmt.Errorf("open database: %w", err)
+	}
+	defer func() { _ = db.Close() }()
+	if err := store.Migrate(context.Background(), db); err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+
+	handler, err := app.New(cfg, db, app.Deps{Clock: systemClock{}})
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{
+		Addr:    cfg.Addr,
+		Handler: handler,
+		// Why: no global WriteTimeout, because it would cut MCP streaming responses.
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+
+	cleanupCtx, stopCleanup := context.WithCancel(context.Background())
+	cleanupDone := make(chan struct{})
+	go func() {
+		defer close(cleanupDone)
+		store.RunCleanup(cleanupCtx, db, time.Now, time.Hour, log)
+	}()
+
+	signalCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stopSignals()
+	serveErr := make(chan error, 1)
+	go func() {
+		log.Info("safeinfra listening", "addr", cfg.Addr, "env", cfg.Env)
+		serveErr <- srv.ListenAndServe()
+	}()
+
+	var runErr error
+	select {
+	case <-signalCtx.Done():
+	case err := <-serveErr:
+		if !errors.Is(err, http.ErrServerClosed) {
+			runErr = err
+		}
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Error("shutdown", "error", err)
+	}
+	stopCleanup()
+	<-cleanupDone
+	return runErr
+}

@@ -2,11 +2,13 @@ package app
 
 import (
 	"database/sql"
+	"errors"
 	"net/http"
 	"time"
 
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/cloud"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/config"
+	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/httpx"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/mail"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/subscription"
 )
@@ -26,7 +28,9 @@ type Deps struct {
 
 // New wires the services and returns the HTTP handler.
 func New(cfg config.Config, db *sql.DB, deps Deps) (http.Handler, error) {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "not implemented", http.StatusNotImplemented)
-	}), nil
+	if db == nil || deps.Clock == nil {
+		return nil, errors.New("app: db and clock are required")
+	}
+	mux := http.NewServeMux()
+	return httpx.CORS(httpx.Origin(cfg.FEBaseURL), httpx.LimitBody(mux, httpx.MaxBodyBytes)), nil
 }
