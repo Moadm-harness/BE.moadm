@@ -50,8 +50,8 @@ func TestSubAC06_Plans_ListsProWithBothPrices(t *testing.T) {
 		t.Fatalf("plans = %s, want one plan", r.Body)
 	}
 	plan := body.Plans[0]
-	if plan.Code != "pro" || plan.Name == "" || !reflect.DeepEqual(plan.Products, []string{"ai-kit"}) {
-		t.Errorf("plan = %+v, want code pro, a name, and products [ai-kit]", plan)
+	if plan.Code != "pro" || plan.Name == "" || !reflect.DeepEqual(plan.Products, []string{"ai-kit", "saas-info"}) {
+		t.Errorf("plan = %+v, want code pro, a name, and products [ai-kit saas-info]", plan)
 	}
 	prices := map[string]string{}
 	for _, p := range plan.Prices {
@@ -131,8 +131,8 @@ func TestSubAC11_ChangeInterval_MonthToYear(t *testing.T) {
 func TestSubAC13_Entitlements_ActiveGrantsAIKit(t *testing.T) {
 	e := newEnv(t, withSubscription())
 	acc, _ := e.subscribedAccount(storedSub{status: "active"})
-	if got := e.productsOf(acc); got != `["ai-kit"]` {
-		t.Errorf("products = %s, want [\"ai-kit\"]", got)
+	if got := e.productsOf(acc); got != `["ai-kit","saas-info"]` {
+		t.Errorf("products = %s, want [\"ai-kit\",\"saas-info\"]", got)
 	}
 }
 
@@ -141,8 +141,8 @@ func TestSubAC14_Entitlements_PastDueOrTrialingGrantsAIKit(t *testing.T) {
 		t.Run(status, func(t *testing.T) {
 			e := newEnv(t, withSubscription())
 			acc, _ := e.subscribedAccount(storedSub{status: status})
-			if got := e.productsOf(acc); got != `["ai-kit"]` {
-				t.Errorf("products = %s, want [\"ai-kit\"]", got)
+			if got := e.productsOf(acc); got != `["ai-kit","saas-info"]` {
+				t.Errorf("products = %s, want [\"ai-kit\",\"saas-info\"]", got)
 			}
 		})
 	}

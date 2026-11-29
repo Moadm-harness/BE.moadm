@@ -37,11 +37,10 @@ type Config struct {
 	CORSAllowedOrigins  []string
 	StorageDir          string
 
-	PaddleAPIKey          string
-	PaddleEnv             string
-	PaddleBaseURL         string
-	PaddleAllowedPriceIDs []string
-	PaddleWebhookSecret   string
+	PaddleAPIKey        string
+	PaddleEnv           string
+	PaddleBaseURL       string
+	PaddleWebhookSecret string
 
 	FEBaseURL    string
 	MailDriver   string

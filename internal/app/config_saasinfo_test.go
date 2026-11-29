@@ -15,7 +15,9 @@ const testPaddleKey = "pdl_sdbx_apikey_secret_value"
 func paddleEnv(extra map[string]string) map[string]string {
 	env := validEnv()
 	env["MOADM_PADDLE_API_KEY"] = testPaddleKey
-	env["MOADM_PADDLE_ALLOWED_PRICE_IDS"] = " pri_a , ,pri_b "
+	env["MOADM_PADDLE_WEBHOOK_SECRET"] = strings.Repeat("w", 40)
+	env["MOADM_PADDLE_PRICE_ID_MONTHLY"] = "pri_monthly"
+	env["MOADM_PADDLE_PRICE_ID_YEARLY"] = "pri_yearly"
 	for k, v := range extra {
 		if v == "" {
 			delete(env, k)
@@ -50,9 +52,6 @@ func TestLoadConfig_PaddleEnabled(t *testing.T) {
 	if !cfg.SaaSInfoEnabled() || cfg.PaddleEnv != app.PaddleEnvSandbox || cfg.PaddleAPIBaseURL() != paddle.SandboxBaseURL {
 		t.Errorf("cfg = enabled %v env %q base %q, want enabled sandbox default", cfg.SaaSInfoEnabled(), cfg.PaddleEnv, cfg.PaddleAPIBaseURL())
 	}
-	if got := strings.Join(cfg.PaddleAllowedPriceIDs, ","); got != "pri_a,pri_b" {
-		t.Errorf("price ids = %q, want pri_a,pri_b", got)
-	}
 
 	prod, err := app.LoadConfig(lookupFrom(paddleEnv(map[string]string{"MOADM_PADDLE_ENV": " Production "})))
 	if err != nil || prod.PaddleAPIBaseURL() != paddle.ProductionBaseURL {
@@ -64,17 +63,37 @@ func TestLoadConfig_PaddleEnabled(t *testing.T) {
 	}
 }
 
+// /mcp shares the subscriptions table with the kit APIs, so it is served only when the subscription is configured.
+func TestLoadConfig_SaaSInfoFollowsSubscription(t *testing.T) {
+	apiKeyOnly, err := app.LoadConfig(lookupFrom(paddleEnv(map[string]string{
+		"MOADM_PADDLE_PRICE_ID_MONTHLY": "",
+		"MOADM_PADDLE_PRICE_ID_YEARLY":  "",
+	})))
+	if err != nil {
+		t.Fatalf("LoadConfig(api key only) error = %v", err)
+	}
+	if apiKeyOnly.SaaSInfoEnabled() || apiKeyOnly.SubscriptionEnabled() {
+		t.Errorf("api key only: SaaSInfoEnabled = %v, SubscriptionEnabled = %v, want both false", apiKeyOnly.SaaSInfoEnabled(), apiKeyOnly.SubscriptionEnabled())
+	}
+
+	full, err := app.LoadConfig(lookupFrom(paddleEnv(nil)))
+	if err != nil {
+		t.Fatalf("LoadConfig(full) error = %v", err)
+	}
+	if !full.SaaSInfoEnabled() || !full.SubscriptionEnabled() {
+		t.Errorf("full: SaaSInfoEnabled = %v, SubscriptionEnabled = %v, want both true", full.SaaSInfoEnabled(), full.SubscriptionEnabled())
+	}
+}
+
 func TestLoadConfig_PaddleRejectsInvalid(t *testing.T) {
 	cases := map[string]struct {
 		extra map[string]string
 		name  string
 	}{
-		"price ids missing":     {map[string]string{"MOADM_PADDLE_ALLOWED_PRICE_IDS": ""}, "MOADM_PADDLE_ALLOWED_PRICE_IDS"},
-		"price ids only commas": {map[string]string{"MOADM_PADDLE_ALLOWED_PRICE_IDS": " , "}, "MOADM_PADDLE_ALLOWED_PRICE_IDS"},
-		"unknown env":           {map[string]string{"MOADM_PADDLE_ENV": "staging"}, "MOADM_PADDLE_ENV"},
-		"base url not http":     {map[string]string{"MOADM_PADDLE_BASE_URL": "ftp://paddle.example.org"}, "MOADM_PADDLE_BASE_URL"},
-		"base url relative":     {map[string]string{"MOADM_PADDLE_BASE_URL": "/v1"}, "MOADM_PADDLE_BASE_URL"},
-		"production over http":  {map[string]string{"MOADM_PADDLE_ENV": "production", "MOADM_PADDLE_BASE_URL": "http://paddle.example.org"}, "MOADM_PADDLE_BASE_URL"},
+		"unknown env":          {map[string]string{"MOADM_PADDLE_ENV": "staging"}, "MOADM_PADDLE_ENV"},
+		"base url not http":    {map[string]string{"MOADM_PADDLE_BASE_URL": "ftp://paddle.example.org"}, "MOADM_PADDLE_BASE_URL"},
+		"base url relative":    {map[string]string{"MOADM_PADDLE_BASE_URL": "/v1"}, "MOADM_PADDLE_BASE_URL"},
+		"production over http": {map[string]string{"MOADM_PADDLE_ENV": "production", "MOADM_PADDLE_BASE_URL": "http://paddle.example.org"}, "MOADM_PADDLE_BASE_URL"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

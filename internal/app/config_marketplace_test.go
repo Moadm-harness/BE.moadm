@@ -12,7 +12,6 @@ import (
 func marketplaceEnv(changes map[string]string) map[string]string {
 	env := validEnv()
 	env["MOADM_PADDLE_API_KEY"] = strings.Repeat("p", 40)
-	env["MOADM_PADDLE_ALLOWED_PRICE_IDS"] = "pri_a"
 	env["MOADM_PADDLE_WEBHOOK_SECRET"] = strings.Repeat("w", 40)
 	for k, v := range changes {
 		if v == "" {
@@ -89,7 +88,6 @@ func TestLoadConfig_MarketplaceRejected(t *testing.T) {
 		"base_url_not_url":                  {"MOADM_PADDLE_BASE_URL": "api.paddle.com"},
 		"base_url_ftp":                      {"MOADM_PADDLE_BASE_URL": "ftp://api.paddle.com"},
 		"base_url_plain_http_in_production": {"MOADM_PADDLE_ENV": "production", "MOADM_PADDLE_BASE_URL": "http://127.0.0.1:8090"},
-		"api_key_without_allowed_price_ids": {"MOADM_PADDLE_ALLOWED_PRICE_IDS": ""},
 	}
 	for name, changes := range cases {
 		t.Run(name, func(t *testing.T) {

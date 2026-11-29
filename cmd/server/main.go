@@ -116,18 +116,15 @@ func run(logger *slog.Logger) error {
 
 func mountSaaSInfo(ctx context.Context, cfg app.Config, db *sql.DB, providers []saasinfo.Provider, logger *slog.Logger, opts *app.Options) error {
 	if !cfg.SaaSInfoEnabled() {
-		logger.Info("saas info disabled; /mcp answers 503 until MOADM_PADDLE_API_KEY is set")
+		logger.Info("saas info disabled; /mcp answers 503 until the subscription settings (Paddle API key, webhook secret, price IDs) are set")
 		return nil
 	}
 	if cfg.PaddleBaseURL != "" && cfg.PaddleEnv == app.PaddleEnvProduction {
 		logger.Warn("MOADM_PADDLE_BASE_URL overrides the production Paddle API")
 	}
 	h, err := wire.NewMCPHandler(ctx, db, wire.Config{
-		PaddleAPIKey:    cfg.PaddleAPIKey,
-		PaddleBaseURL:   cfg.PaddleAPIBaseURL(),
-		AllowedPriceIDs: cfg.PaddleAllowedPriceIDs,
-		Providers:       providers,
-		Logger:          logger,
+		Providers: providers,
+		Logger:    logger,
 	})
 	if err != nil {
 		return err
