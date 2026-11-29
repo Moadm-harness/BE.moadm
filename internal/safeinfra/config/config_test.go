@@ -7,11 +7,13 @@ import (
 
 func baseEnv() map[string]string {
 	return map[string]string{
-		"SAFEINFRA_ENV":         "prod",
-		"PUBLIC_BASE_URL":       "https://api.example.com",
-		"FE_BASE_URL":           "https://app.example.com",
-		"JWT_SECRET":            strings.Repeat("j", 32),
-		"CREDENTIAL_MASTER_KEY": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+		"SAFEINFRA_ENV":            "prod",
+		"PUBLIC_BASE_URL":          "https://api.example.com",
+		"FE_BASE_URL":              "https://app.example.com",
+		"JWT_SECRET":               strings.Repeat("j", 32),
+		"CREDENTIAL_MASTER_KEY":    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+		"PADDLE_API_KEY":           "pdl_test_key",
+		"PADDLE_ALLOWED_PRICE_IDS": "pri_test",
 	}
 }
 

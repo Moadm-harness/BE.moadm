@@ -30,11 +30,12 @@ type Clock interface {
 	Now() time.Time
 }
 
-// Deps are the external dependencies. Tests replace them with fakes.
+// Deps are the external dependencies. Tests replace them with fakes. GCP may be nil: then GCP keys are unsupported.
 type Deps struct {
 	Clock        Clock
 	Mailer       mail.Sender
 	Providers    map[string]cloud.Provider
+	GCP          cloud.GCPProvider
 	Subscription subscription.Checker
 }
 
@@ -54,7 +55,14 @@ func New(cfg config.Config, db *sql.DB, deps Deps) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	credSvc := credential.NewService(store.NewCredentials(db), secretCipher, deps.Providers, now, log)
+	validators := make(map[string]credential.Validator, len(deps.Providers)+1)
+	for name, p := range deps.Providers {
+		validators[name] = p
+	}
+	if deps.GCP != nil {
+		validators[cloud.ProviderGCP] = deps.GCP
+	}
+	credSvc := credential.NewService(store.NewCredentials(db), secretCipher, validators, now, log)
 	oauthSvc := oauth.NewService(store.NewOAuth(db), cfg.PublicBaseURL, cfg.FEBaseURL, now, log)
 
 	cursorKey, err := hkdf.Key(sha256.New, cfg.MasterKey, nil, cursorKeyInfo, 32)
@@ -74,6 +82,7 @@ func New(cfg config.Config, db *sql.DB, deps Deps) (http.Handler, error) {
 		Lookup:       credSvc,
 		Decrypter:    credSvc,
 		Providers:    deps.Providers,
+		GCP:          deps.GCP,
 		Audit:        store.NewAudit(db),
 		CursorKey:    cursorKey,
 		Now:          now,
@@ -89,4 +98,19 @@ func New(cfg config.Config, db *sql.DB, deps Deps) (http.Handler, error) {
 	oauth.NewHandler(oauthSvc).Register(mux, requireUser)
 	mux.Handle("/mcp", mcpHandler)
 	return httpx.CORS(httpx.Origin(cfg.FEBaseURL), httpx.LimitBody(mux, httpx.MaxBodyBytes)), nil
+}
+
+// NewSubscription returns the Paddle subscription checker, or AlwaysAllow with a warning when Paddle is not set.
+func NewSubscription(cfg config.Config, db *sql.DB, now func() time.Time, log *slog.Logger) subscription.Checker {
+	if !cfg.SubscriptionEnabled() {
+		log.Warn("PADDLE_API_KEY is not set: the subscription check is off and every user may call every tool", "env", cfg.Env)
+		return subscription.AlwaysAllow{}
+	}
+	return subscription.NewPaddle(store.NewSubscriptions(db), subscription.PaddleConfig{
+		APIKey:          cfg.Paddle.APIKey,
+		BaseURL:         cfg.Paddle.BaseURL,
+		AllowedPriceIDs: cfg.Paddle.AllowedPriceIDs,
+		Now:             now,
+		Logger:          log,
+	})
 }

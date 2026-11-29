@@ -8,11 +8,16 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/Moadm-harness/BE.moadm/internal/paddle"
 )
 
 const (
 	minJWTSecretBytes = 32
 	masterKeyBytes    = 32
+
+	paddleSandbox    = "sandbox"
+	paddleProduction = "production"
 )
 
 // Config holds the validated server settings.
@@ -27,6 +32,20 @@ type Config struct {
 	MailDriver    string
 	SMTP          SMTPConfig
 	Resend        ResendConfig
+	Paddle        PaddleConfig
+}
+
+// PaddleConfig holds the Paddle settings of the subscription check. BaseURL is already resolved.
+type PaddleConfig struct {
+	APIKey          string
+	AllowedPriceIDs []string
+	Env             string
+	BaseURL         string
+}
+
+// SubscriptionEnabled reports whether tools check the user's Paddle subscription.
+func (c Config) SubscriptionEnabled() bool {
+	return c.Paddle.APIKey != ""
 }
 
 // ResendConfig holds the Resend HTTP API mail settings.
@@ -49,7 +68,7 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg := Config{
 		Env:          valueOr(getenv("SAFEINFRA_ENV"), "prod"),
 		Addr:         valueOr(getenv("ADDR"), ":8080"),
-		DatabasePath: valueOr(getenv("DATABASE_PATH"), "./safeinfra.db"),
+		DatabasePath: DatabasePath(getenv),
 		JWTSecret:    []byte(getenv("JWT_SECRET")),
 		MailDriver:   strings.TrimSpace(getenv("MAIL_DRIVER")),
 	}
@@ -87,10 +106,18 @@ func Load(getenv func(string) string) (Config, error) {
 	default:
 		errs = append(errs, errors.New("MAIL_DRIVER must be smtp, resend or log"))
 	}
+	if cfg.Paddle, err = paddleConfig(getenv, cfg.Env); err != nil {
+		errs = append(errs, err)
+	}
 	if len(errs) > 0 {
 		return Config{}, errors.Join(errs...)
 	}
 	return cfg, nil
+}
+
+// DatabasePath returns DATABASE_PATH or the default ./safeinfra.db.
+func DatabasePath(getenv func(string) string) string {
+	return valueOr(getenv("DATABASE_PATH"), "./safeinfra.db")
 }
 
 func valueOr(v, fallback string) string {
@@ -165,4 +192,54 @@ func resendConfig(getenv func(string) string) (ResendConfig, error) {
 		errs = append(errs, errors.New("RESEND_FROM must be a mail address when MAIL_DRIVER=resend"))
 	}
 	return c, errors.Join(errs...)
+}
+
+func paddleConfig(getenv func(string) string, env string) (PaddleConfig, error) {
+	c := PaddleConfig{
+		APIKey: strings.TrimSpace(getenv("PADDLE_API_KEY")),
+		Env:    strings.ToLower(valueOr(getenv("PADDLE_ENV"), paddleSandbox)),
+	}
+	for _, id := range strings.Split(getenv("PADDLE_ALLOWED_PRICE_IDS"), ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			c.AllowedPriceIDs = append(c.AllowedPriceIDs, id)
+		}
+	}
+	var errs []error
+	if env == "prod" && c.APIKey == "" {
+		errs = append(errs, errors.New("PADDLE_API_KEY is required when SAFEINFRA_ENV=prod"))
+	}
+	if (env == "prod" || c.APIKey != "") && len(c.AllowedPriceIDs) == 0 {
+		errs = append(errs, errors.New("PADDLE_ALLOWED_PRICE_IDS needs at least one price id when SAFEINFRA_ENV=prod or PADDLE_API_KEY is set"))
+	}
+	var err error
+	if c.BaseURL, err = paddleBaseURL(c.Env, getenv("PADDLE_BASE_URL")); err != nil {
+		errs = append(errs, err)
+	}
+	return c, errors.Join(errs...)
+}
+
+func paddleBaseURL(env, raw string) (string, error) {
+	switch env {
+	case paddleSandbox, paddleProduction:
+	default:
+		return "", errors.New("PADDLE_ENV must be sandbox or production")
+	}
+	raw = strings.TrimRight(strings.TrimSpace(raw), "/")
+	if raw == "" {
+		if env == paddleProduction {
+			return paddle.ProductionBaseURL, nil
+		}
+		return paddle.SandboxBaseURL, nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", errors.New("PADDLE_BASE_URL must be an absolute http or https URL")
+	}
+	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return "", errors.New("PADDLE_BASE_URL must not have user info, a query or a fragment")
+	}
+	if env == paddleProduction && u.Scheme != "https" {
+		return "", errors.New("PADDLE_BASE_URL must use https when PADDLE_ENV=production")
+	}
+	return raw, nil
 }

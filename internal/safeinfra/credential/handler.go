@@ -3,6 +3,7 @@ package credential
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/httpx"
@@ -60,10 +61,11 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Provider        string `json:"provider"`
-		Alias           string `json:"alias"`
-		AccessKeyID     string `json:"access_key_id"`
-		SecretAccessKey string `json:"secret_access_key"`
+		Provider           string `json:"provider"`
+		Alias              string `json:"alias"`
+		AccessKeyID        string `json:"access_key_id"`
+		SecretAccessKey    string `json:"secret_access_key"`
+		ServiceAccountJSON string `json:"service_account_json"`
 	}
 	if err := httpx.DecodeJSON(r, &in); err != nil {
 		httpx.WriteDecodeError(w, err)
@@ -76,13 +78,13 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		httpx.WriteJSON(w, http.StatusCreated, toBody(c))
 	case errors.Is(err, ErrUnsupportedProvider):
-		httpx.WriteError(w, http.StatusBadRequest, httpx.CodeUnsupportedProvider, "provider must be aws")
+		httpx.WriteError(w, http.StatusBadRequest, httpx.CodeUnsupportedProvider, "provider must be aws or gcp")
 	case errors.As(err, &argErr):
 		httpx.WriteError(w, http.StatusBadRequest, httpx.CodeInvalidArgument, argErr.Message)
 	case errors.Is(err, ErrAliasConflict):
 		httpx.WriteError(w, http.StatusConflict, httpx.CodeAliasConflict, "you already have a key with this alias")
 	case errors.As(err, &valErr) && valErr.Invalid:
-		httpx.WriteError(w, http.StatusBadRequest, httpx.CodeCredentialInvalid, "AWS rejected the key: "+valErr.Message)
+		httpx.WriteError(w, http.StatusBadRequest, httpx.CodeCredentialInvalid, strings.ToUpper(in.Provider)+" rejected the key: "+valErr.Message)
 	case errors.As(err, &valErr):
 		httpx.WriteError(w, http.StatusBadGateway, httpx.CodeUpstream, valErr.Message)
 	default:
