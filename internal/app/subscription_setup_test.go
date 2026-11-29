@@ -21,8 +21,8 @@ const (
 	envPaddleBaseURL = "MOADM_PADDLE_API_BASE_URL"
 )
 
-// paddleEnv is the dev baseline environment plus valid Paddle values. It keeps its own values, so later changes to validEnv do not matter.
-func paddleEnv() map[string]string {
+// subscriptionEnv is the dev baseline environment plus valid Paddle values. It keeps its own values, so later changes to validEnv do not matter.
+func subscriptionEnv() map[string]string {
 	env := validEnv()
 	env[envPaddleKey] = "cfg-paddle-key-valid-11"
 	env[envPaddleHookKey] = "cfg-paddle-hook-valid-22"
@@ -125,7 +125,7 @@ func TestSubEC21_CORS_OtherOriginGetsNoGrant(t *testing.T) {
 
 func TestSubEC24_LoadConfig_RejectsInvalidPaddleSettings(t *testing.T) {
 	t.Run("valid_env_loads_trimmed_values", func(t *testing.T) {
-		env := paddleEnv()
+		env := subscriptionEnv()
 		env[envPaddleKey] = "  cfg-paddle-key-valid-11  "
 		env[envMonthlyPrice] = " pri_cfg_month_33 "
 		env[envPaddleBaseURL] = " https://sandbox-api.paddle.com "
@@ -135,9 +135,9 @@ func TestSubEC24_LoadConfig_RejectsInvalidPaddleSettings(t *testing.T) {
 		}
 		if cfg.PaddleAPIKey != "cfg-paddle-key-valid-11" || cfg.PaddleWebhookSecret != "cfg-paddle-hook-valid-22" ||
 			cfg.PaddlePriceIDMonthly != "pri_cfg_month_33" || cfg.PaddlePriceIDYearly != "pri_cfg_year_44" ||
-			cfg.PaddleAPIBaseURL != "https://sandbox-api.paddle.com" {
+			cfg.PaddleAPIBaseURL() != "https://sandbox-api.paddle.com" {
 			t.Errorf("Paddle config = %q %q %q %q %q, want the trimmed values", cfg.PaddleAPIKey, cfg.PaddleWebhookSecret,
-				cfg.PaddlePriceIDMonthly, cfg.PaddlePriceIDYearly, cfg.PaddleAPIBaseURL)
+				cfg.PaddlePriceIDMonthly, cfg.PaddlePriceIDYearly, cfg.PaddleAPIBaseURL())
 		}
 	})
 
@@ -150,7 +150,7 @@ func TestSubEC24_LoadConfig_RejectsInvalidPaddleSettings(t *testing.T) {
 	}
 	for name, base := range accepted {
 		t.Run("accepts_base_url_"+name, func(t *testing.T) {
-			env := paddleEnv()
+			env := subscriptionEnv()
 			if base != "" {
 				env[envPaddleBaseURL] = base
 			}
@@ -191,7 +191,7 @@ func TestSubEC24_LoadConfig_RejectsInvalidPaddleSettings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			env := paddleEnv()
+			env := subscriptionEnv()
 			if tc.remove {
 				delete(env, tc.key)
 			} else {
@@ -238,7 +238,7 @@ func TestSubEC24_NewHandler_RejectsInvalidPaddleSettings(t *testing.T) {
 			if !slices.ContainsFunc(tc.named, func(n string) bool { return strings.Contains(msg, n) }) {
 				t.Errorf("panic %q names none of %v", msg, tc.named)
 			}
-			for _, value := range []string{testPaddleKey, testPaddleHookKey, testMonthlyPrice, testYearlyPrice} {
+			for _, value := range []string{testSubPaddleKey, testPaddleHookKey, testMonthlyPrice, testYearlyPrice} {
 				if strings.Contains(msg, value) {
 					t.Errorf("panic %q contains a configured value", msg)
 				}

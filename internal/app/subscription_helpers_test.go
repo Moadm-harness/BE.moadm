@@ -22,7 +22,7 @@ import (
 
 // Test Paddle values differ from the real key formats (pdl_live_..., pdl_ntfset_...) on purpose.
 const (
-	testPaddleKey     = "test-paddle-api-key-0001"
+	testSubPaddleKey  = "test-paddle-api-key-0001"
 	testPaddleHookKey = "test-paddle-hook-key-0002"
 	testMonthlyPrice  = "pri_test_month_0003"
 	testYearlyPrice   = "pri_test_year_0004"

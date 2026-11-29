@@ -52,8 +52,8 @@ func RespondError(w http.ResponseWriter, r *http.Request, log *slog.Logger, err 
 			body.Details = append(body.Details, detailBody{QuestionID: d.QuestionID, Reason: d.Reason})
 		}
 	}
-	if spec.status == http.StatusServiceUnavailable {
-		w.Header().Set("Retry-After", retryAfterSeconds)
+	if spec.status == http.StatusServiceUnavailable && !errors.Is(err, ErrSaaSInfoDisabled) {
+		w.Header().Set("Retry-After", retryAfter(err))
 	}
 	JSON(w, spec.status, body)
 }

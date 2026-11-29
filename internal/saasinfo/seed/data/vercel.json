@@ -1,0 +1,144 @@
+{
+  "id": "vercel",
+  "name": "Vercel",
+  "category": "paas",
+  "summary": "Next.js 제작사가 운영하는 프론트엔드 중심 배포 플랫폼입니다. Git 푸시마다 자동 빌드와 프리뷰 배포를 만들고, 글로벌 CDN과 서버리스(Fluid compute) 함수로 앱을 서비스합니다.",
+  "website": "https://vercel.com",
+  "pricing_summary": "Hobby는 무료, Pro는 월 $20(사용량 크레딧 $20 포함, 초과분은 사용량 과금), Enterprise는 별도 계약입니다. CDN 요청·데이터 전송·함수 Active CPU·이미지 최적화 등 항목별 포함량을 넘으면 추가 과금됩니다.",
+  "free_tier": "Hobby 플랜 무료: 월 CDN 요청 1M, Fast Data Transfer 100GB, 함수 Active CPU 4시간, 함수 호출 1M, Blob 1GB 등 포함. 자동 CI/CD, WAF, DDoS 완화 기본 제공.",
+  "pricing_as_of": "2026-11-29",
+  "pricing_source_url": "https://vercel.com/pricing",
+  "korea_region": "있음 (icn1 서울)",
+  "pros": [
+    "GitHub 연동으로 푸시마다 자동 빌드·배포되고 PR별 프리뷰 URL이 생김",
+    "Next.js에 최적화되어 설정 없이 프레임워크를 자동 인식",
+    "HTTPS·글로벌 CDN·ISR 캐시가 기본 제공되어 빠름",
+    "대시보드에서 배포 이력·빌드 로그·환경 변수를 쉽게 관리"
+  ],
+  "cons": [
+    "트래픽·봇 증가 시 청구액이 급증하고 비용 예측이 어려움",
+    "규모가 커지면 AWS 직접 사용 대비 비용이 크게 비싸다는 평가",
+    "Next.js 기능이 Vercel 인프라에 묶여 벤더 종속 우려가 큼",
+    "2026년 4월 OAuth 경유 내부 시스템 침해 등 보안 사고 이력"
+  ],
+  "features": [
+    "Git 기반 자동 CI/CD와 브랜치·PR별 프리뷰 배포",
+    "글로벌 CDN, ISR, 이미지 최적화",
+    "Fluid compute 기반 서버리스 함수(Active CPU 과금)",
+    "WAF·봇 관리·DDoS 완화 등 방화벽 기능",
+    "Pro 지출 관리(spend management)와 트래픽 스파이크 보호",
+    "서울(icn1) 포함 전 세계 컴퓨트 리전"
+  ],
+  "reviews": [
+    {
+      "source_type": "community_global",
+      "source_name": "Reddit r/vercel",
+      "url": "https://www.reddit.com/r/vercel/comments/1sxczcl/we_left_vercel_at_1800month_heres_what_we",
+      "title": "We left Vercel at $1,800/month. Here's what we switched to and what it actually cost us.",
+      "excerpt": "DAU 약 600명인 소규모 SaaS가 트래픽 급증 없이 성장만으로 월 $1,800 청구를 받고 떠났다는 글. 초기에는 설정 없는 배포가 가치 있었지만, AWS 위에 5~10배 마크업을 내는 구조라 규모가 커지면 맞지 않는다고 평가함.",
+      "sentiment": "negative",
+      "topics": ["pricing", "billing", "migration"],
+      "published_at": "2026-04-27",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Reddit r/vercel",
+      "url": "https://www.reddit.com/r/vercel/comments/1xou1b9/woke_up_to_a_951_invoice_normally_70_after_a",
+      "title": "Woke up to a $951 invoice (normally ~$70) after a random overnight bot spike. Spend cap was $300. Anyone been through this?",
+      "excerpt": "평소 월 약 $70인데 하룻밤 봇 트래픽으로 $951 청구서가 나왔다는 글. 지출 한도 $300을 설정했지만 기본값은 알림만 보내는 방식이라는 답변이 달렸고, 지원 응답이 늦다는 불만도 이어짐.",
+      "sentiment": "negative",
+      "topics": ["billing", "pricing", "support"],
+      "published_at": "2026-11-05",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Reddit r/selfhosted",
+      "url": "https://www.reddit.com/r/selfhosted/comments/1wnvsvy/6070mo_on_vercel_supabase_for_350k_monthly_users",
+      "title": "$60–70/mo on Vercel + Supabase for 350k+ monthly users. Is self-hosting/VPS actually worth it?",
+      "excerpt": "월 방문자 35만 명 이상 서비스를 Vercel과 Supabase로 월 $60~70에 문제없이 운영 중이라는 글. 댓글은 그 규모에 그 비용이면 VPS로 옮길 이득이 크지 않다고 평가함.",
+      "sentiment": "positive",
+      "topics": ["pricing", "scaling", "migration"],
+      "published_at": "2026-09-23",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Hacker News",
+      "url": "https://news.ycombinator.com/item?id=47824463",
+      "title": "Vercel April 2026 security incident",
+      "excerpt": "서드파티 AI 도구의 Google Workspace OAuth 앱 침해로 Vercel 내부 시스템이 뚫린 사고 스레드. OAuth 토큰 하나로 CI·비밀값·배포가 동시에 위험해지는 구조 문제와, 초기 공지가 모호했다는 비판이 나옴.",
+      "sentiment": "negative",
+      "topics": ["security", "compliance"],
+      "published_at": "2026-04-19",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Hacker News",
+      "url": "https://news.ycombinator.com/item?id=45539442",
+      "title": "Lost all my sites overnight: Vercel terminated my account without notice",
+      "excerpt": "경고 없이 계정이 비활성화되고 배포와 데이터가 삭제되었으며 지원팀이 이유를 알려주지 않았다는 글. 이후 10일간 연락 끝에 복구되었다고 갱신했고, 특정 플랫폼에 종속되지 말라는 댓글이 이어짐.",
+      "sentiment": "negative",
+      "topics": ["support", "vendor-lock-in", "reliability"],
+      "published_at": "2025-10-10",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "review_site",
+      "source_name": "G2",
+      "url": "https://www.g2.com/products/vercel/reviews/vercel-review-13770962",
+      "title": "Fast and flexible ISR, but with less visible cache costs",
+      "excerpt": "ISR로 캐시 페이지를 자동 재생성해 전 세계에서 빠르게 서비스할 수 있고 설정 실수에도 빌드가 깨지지 않는 점이 좋다는 리뷰(4/5). 다만 캐시 관련 비용이 잘 보이지 않는다고 지적함.",
+      "sentiment": "mixed",
+      "topics": ["performance", "edge", "pricing"],
+      "published_at": "2026-10-13",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "review_site",
+      "source_name": "G2",
+      "url": "https://www.g2.com/products/vercel/reviews/vercel-review-14097982",
+      "title": "Effortless Next.js Deployments with GitHub Previews, a Clear Dashboard, and CDN Caching",
+      "excerpt": "Next.js 업무 프로젝트에서 PR마다 프리뷰 링크가 생겨 머지 전 검증이 쉽고, 대시보드에서 라이브 커밋·빌드 로그·환경별 변수를 관리하기 쉽다는 리뷰(5/5). CDN 캐싱도 장점으로 꼽음.",
+      "sentiment": "positive",
+      "topics": ["dx", "deployment", "ui"],
+      "published_at": "2026-11-17",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory 코딩병원",
+      "url": "https://itprogramming119.tistory.com/entry/Vercel-Nextjs-%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8-%EB%B0%B0%ED%8F%AC%ED%95%98%EA%B8%B0-Feat-AWS-vs-Vercel",
+      "title": "[Vercel] Next.js 프로젝트 배포하기 (Feat. AWS vs Vercel)",
+      "excerpt": "AWS EC2에서 Nginx·SSL·CI/CD를 직접 구성하던 경험과 비교해 Vercel은 설정 없이 즉시 배포되어 놀라웠다는 후기. 빠른 아이디어 검증에는 압도적이지만, 세밀한 제어와 비용 최적화가 필요하면 AWS가 맞다고 정리함.",
+      "sentiment": "positive",
+      "topics": ["dx", "deployment", "free-tier"],
+      "published_at": "2026-02-21",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "GeekNews",
+      "url": "https://news.hada.io/topic?id=21430",
+      "title": "Next.js 15.1+는 Vercel 외 환경에서 사실상 쓸 수 없다",
+      "excerpt": "Next.js 15.1 이후 메타데이터 스트리밍 방식 때문에 Vercel 밖의 배포 환경에서 SEO 문제가 생기고, OpenNext 등 다른 플랫폼 이식이 어렵다는 글 소개. Next.js가 Vercel 인프라에 강하게 묶여 있다는 비판.",
+      "sentiment": "negative",
+      "topics": ["vendor-lock-in", "migration"],
+      "published_at": "2025-06-13",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory 안녕유현",
+      "url": "https://youhyun-hi.tistory.com/62",
+      "title": "[KB IT's Your Life 7기] 내가 만든 서비스를 세상에 꺼냈습니다 — Vercel + AWS EC2 배포 후기 -- 8월 2주차",
+      "excerpt": "Vue.js 프론트엔드를 Vercel에 배포한 팀 프로젝트 후기. GitHub 푸시만으로 자동 배포되고 HTTPS와 글로벌 CDN이 자동 설정되어 무료치고 매우 만족스럽다고 평가하며, 환경 변수로 API 주소를 분리하는 방법을 소개함.",
+      "sentiment": "positive",
+      "topics": ["deployment", "free-tier", "dx"],
+      "published_at": "2026-08-09",
+      "verified_at": "2026-11-29"
+    }
+  ]
+}

@@ -1,0 +1,145 @@
+{
+  "id": "flyio",
+  "name": "Fly.io",
+  "category": "paas",
+  "summary": "Firecracker 마이크로 VM(Fly Machines)으로 앱을 전 세계 리전에 배포하는 PaaS입니다. 2026년부터 AI 에이전트용 영구 Linux 컴퓨터인 Sprites를 핵심 제품으로 내세우고 있습니다.",
+  "website": "https://fly.io",
+  "pricing_summary": "Pay As You Go는 월 기본료 없이 사용량만 과금합니다. Machines는 실행 중 초 단위 과금(예: shared-cpu-1x 256MB 월 약 $2.19), 볼륨은 GB당 월 $0.15, egress는 북미·유럽 GB당 $0.02, 아시아태평양 $0.04입니다. 유료 지원은 월 $29부터입니다.",
+  "free_tier": "Free 플랜(2026-11-23 도입): 매월 $5 사용량 제공, Machines·Sprites 각 최대 3개, 사용자 1명, Developer Managed Postgres 1개. 신용카드 필요, $5 초과 시 Pay As You Go로 전환.",
+  "pricing_as_of": "2026-11-29",
+  "pricing_source_url": "https://fly.io/pricing",
+  "korea_region": "없음",
+  "pros": [
+    "CLI(flyctl)가 직관적이고 배포가 빠름",
+    "여러 리전에 앱을 가까이 배포해 지연을 줄일 수 있음",
+    "자동 HTTPS, 기본 메트릭, scale-to-zero로 인디 SaaS에 적합",
+    "Elixir/Phoenix 등 특정 스택 배포 경험이 좋다는 평가"
+  ],
+  "cons": [
+    "트래픽이 많아지면 가동률과 비용 문제가 커졌다는 후기",
+    "17개 리전 축소, 뭄바이(BOM) 철수 등 리전 정리로 지연 증가 우려",
+    "리전 용량 부족으로 배포가 막히는 장애 이력",
+    "자동화 시스템이 경고 없이 앱·DB를 삭제했다는 사례 등 지원·운영 불신",
+    "GPU 머신 지원 종료처럼 제품 방향 변화가 잦음"
+  ],
+  "features": [
+    "Firecracker 기반 Fly Machines(초 단위 과금, 빠른 부팅)",
+    "AI 에이전트용 영구 VM Sprites(체크포인트·100GB 디스크)",
+    "Managed Postgres와 볼륨·스냅샷",
+    "Anycast 네트워크, 공유 IPv4와 무제한 IPv6",
+    "HIPAA·SOC 2 Type II 등 컴플라이언스 옵션",
+    "도쿄·싱가포르 등 글로벌 리전(서울 리전 없음)"
+  ],
+  "reviews": [
+    {
+      "source_type": "community_global",
+      "source_name": "Reddit r/fly_io",
+      "url": "https://www.reddit.com/r/fly_io/comments/1y5wwzk/review_4_years_on_flyio",
+      "title": "Review: 4 years on Fly.io",
+      "excerpt": "4년 넘게 Fly.io를 쓴 엔지니어의 후기. 앱과 GitHub Actions 파이프라인, 스테이징·프로덕션 인프라까지 한 번에 배포할 수 있었고, 자유도가 무한하지는 않지만 적당히 정해진 플랫폼이라 자신에게 딱 맞다고 평가함.",
+      "sentiment": "positive",
+      "topics": ["dx", "deployment"],
+      "published_at": "2026-11-26",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Reddit r/selfhosted",
+      "url": "https://www.reddit.com/r/selfhosted/comments/1pri1wo/is_flyio_that_bad_or_were_we_that_stupid_or_is",
+      "title": "is Fly.io that bad? or were we that stupid? or is Coolify just goated?",
+      "excerpt": "트래픽이 많은 소셜 미디어 API를 여러 리전 인스턴스로 Fly.io에서 운영했는데, 규모가 커지자 월 $1,200~1,500 청구와 나쁜 가동률 문제가 생겨 Coolify로 옮겼다는 글. 댓글은 이런 플랫폼은 검증용으로만 좋고 확장하면 종속된다고 지적함.",
+      "sentiment": "negative",
+      "topics": ["reliability", "pricing", "scaling", "vendor-lock-in"],
+      "published_at": "2025-12-20",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Reddit r/developersIndia",
+      "url": "https://www.reddit.com/r/developersIndia/comments/1uwnqla/flyio_will_no_longer_support_bom_region_hosting",
+      "title": "Fly.io will no longer support bom region hosting. lets look for alternatives",
+      "excerpt": "인도 리전(BOM)이 있어서 Fly.io를 골랐는데 BOM 서버를 싱가포르로 옮긴다고 해 지연이 늘어날 것이라며 대안을 찾는 글. 댓글은 AWS 싱가포르를 권하지만 초기 단계에는 비싸다는 의견이 있음.",
+      "sentiment": "negative",
+      "topics": ["latency", "migration"],
+      "published_at": "2026-07-14",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Hacker News",
+      "url": "https://news.ycombinator.com/item?id=45380634",
+      "title": "Fly.io is deprecating 17 regions",
+      "excerpt": "Fly.io가 17개 리전을 정리한다는 공지 스레드. 여러 리전 배포의 복잡성을 대신 관리해 주는 것이 핵심 가치인데 아쉽다는 의견과, 남은 리전의 서비스가 더 싸지거나 좋아질 수 있다는 기대가 섞임.",
+      "sentiment": "mixed",
+      "topics": ["networking", "latency"],
+      "published_at": "2025-09-25",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Hacker News",
+      "url": "https://news.ycombinator.com/item?id=49793409",
+      "title": "Fly.io 2026 Pricing Update",
+      "excerpt": "Fly.io 2026 요금 변경 스레드. 768MB 소형 VM을 월 약 $3.5에 쓰는 사용자는 메모리 단가가 올라도 여전히 저렴하다고 보고, 다른 사용자는 비용이 오르면 관리형 Postgres를 자체 운영으로 옮긴 것처럼 추가 최적화를 하겠다고 함.",
+      "sentiment": "mixed",
+      "topics": ["pricing", "database"],
+      "published_at": "2026-09-21",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Hacker News",
+      "url": "https://news.ycombinator.com/item?id=43433456",
+      "title": "Deploys blocked on Fly.io's LHR region, as it is out of capacity",
+      "excerpt": "런던(LHR) 리전 용량 부족으로 배포가 막힌 장애 스레드. release_command가 필요한 배포가 모두 막혔다며, 예측 가능한 문제였는데 막지 못해 Fly.io에 의존하는 선택을 다시 생각하게 된다는 의견이 나옴.",
+      "sentiment": "negative",
+      "topics": ["outage", "deployment", "reliability"],
+      "published_at": "2025-03-21",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Hacker News",
+      "url": "https://news.ycombinator.com/item?id=47259962",
+      "title": "Fly.io deleted my apps and DBs in an unrelated organization without warning",
+      "excerpt": "2023년부터 쓴 사용자가 한 조직의 문제로 자동화 시스템이 관련 없는 다른 조직의 앱과 DB까지 경고 없이 삭제해 데이터를 모두 잃었다고 호소하는 글.",
+      "sentiment": "negative",
+      "topics": ["support", "reliability", "database"],
+      "published_at": "2026-03-05",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "review_site",
+      "source_name": "G2",
+      "url": "https://www.g2.com/products/fly-io/reviews/fly-io-review-12555453",
+      "title": "Best deployment platform for Elixir/Phoenix — highly recommended",
+      "excerpt": "Elixir/Phoenix 앱에 가장 좋은 배포 플랫폼이라는 창업자 리뷰(4.5/5). CLI가 직관적이고 배포가 빠르며 자동 HTTPS·기본 메트릭·scale-to-zero가 인디 SaaS에 맞다고 평가함. 단점은 리전 수가 적다는 점.",
+      "sentiment": "positive",
+      "topics": ["dx", "deployment", "scaling"],
+      "published_at": "2026-03-27",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "GeekNews",
+      "url": "https://news.hada.io/topic?id=31835",
+      "title": "낯선 변화를 마주하며: Fly.io의 Sprites 전환",
+      "excerpt": "Fly.io가 추가 투자와 새 CEO 영입 후 AI 에이전트용 컴퓨터 Sprites를 핵심 사업으로 전환한다는 글 소개. 사용자 가까이 배포하는 퍼블릭 클라우드만으로는 차별화가 어렵다고 판단했다는 내용으로, 기존 앱 호스팅 사용자에게는 방향 변화가 큼.",
+      "sentiment": "mixed",
+      "topics": ["ai", "vendor-lock-in"],
+      "published_at": "2026-07-27",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory newflix",
+      "url": "https://newflix.tistory.com/101",
+      "title": "Fly.io — 에이전트에게 샌드박스 대신, 진짜 Linux 컴퓨터를",
+      "excerpt": "Fly.io를 AI 에이전트용 하드웨어 격리 Linux 컴퓨터 서비스로 소개한 큐레이션 글. 미사용 시 과금이 거의 없고 체크포인트·영구 디스크로 상태를 유지하며, 머신 부팅 1초 미만과 사용량 기반 요금을 장점으로 정리함.",
+      "sentiment": "positive",
+      "topics": ["ai", "pricing", "performance"],
+      "published_at": "2026-08-14",
+      "verified_at": "2026-11-29"
+    }
+  ]
+}

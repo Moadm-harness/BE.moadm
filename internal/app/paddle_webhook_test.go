@@ -149,7 +149,7 @@ func TestSubEC06_Logs_NoPaddleSecrets(t *testing.T) {
 		t.Fatalf("access log has no webhook path; log = %q", out)
 	}
 	secrets := map[string]string{
-		"paddle_api_key":      testPaddleKey,
+		"paddle_api_key":      testSubPaddleKey,
 		"webhook_secret":      testPaddleHookKey,
 		"signature":           createdSig,
 		"signature_bad_json":  badJSONSig,

@@ -15,8 +15,10 @@ type routes struct {
 	kits       *rest.KitHandler
 	connection *rest.ConnectionHandler
 	remote     *rest.RemoteHandler
+	vaultMCP   http.Handler
 	requireJWT func(http.Handler) http.Handler
 	requireKey func(http.Handler) http.Handler
+	mcp        http.Handler
 
 	subscription *rest.SubscriptionHandler
 	webhook      *rest.PaddleWebhookHandler
@@ -34,6 +36,8 @@ func newRouter(rt routes, log *slog.Logger) http.Handler {
 	mux.HandleFunc("GET /healthz", healthz)
 	mux.HandleFunc("POST /v1/auth/signup", rt.auth.Signup)
 	mux.Handle("POST /v1/auth/login", middleware.NoStore(http.HandlerFunc(rt.auth.Login)))
+	mux.HandleFunc("POST /v1/auth/verify-email", rt.auth.VerifyEmail)
+	mux.HandleFunc("POST /v1/auth/verify-email/resend", rt.auth.ResendVerification)
 	mux.Handle("GET /v1/survey", jwt(rt.survey.Get))
 	mux.Handle("POST /v1/kits/preview", jwt(rt.survey.Preview))
 	mux.Handle("POST /v1/kits", paidJWT(rt.kits.Create))
@@ -46,6 +50,10 @@ func newRouter(rt routes, log *slog.Logger) http.Handler {
 	mux.Handle("POST /v1/account/key", secretJWT(rt.connection.RotateKey))
 	mux.Handle("DELETE /v1/account/key", jwt(rt.connection.RevokeKey))
 	mux.Handle("GET /v1/remote/kits/{kitId}", paidKey(rt.remote.Get))
+	mcp := mcpRoute(rt.mcp, rt.requireKey, log)
+	mux.Handle("POST /mcp", mcp)
+	mux.Handle("GET /mcp", mcp)
+	mux.Handle("POST /vault/mcp", middleware.NoStore(rt.requireKey(rt.vaultMCP)))
 	mux.HandleFunc("GET /v1/plans", rt.subscription.Plans)
 	mux.Handle("GET /v1/subscription", jwt(rt.subscription.Get))
 	mux.Handle("PATCH /v1/subscription", jwt(rt.subscription.ChangeInterval))
@@ -58,6 +66,23 @@ func newRouter(rt routes, log *slog.Logger) http.Handler {
 
 func healthz(w http.ResponseWriter, _ *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// Why: a declared oversized body is rejected before auth so it never triggers a Paddle call.
+func mcpRoute(h http.Handler, requireKey func(http.Handler) http.Handler, log *slog.Logger) http.Handler {
+	if h == nil {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			httpx.RespondError(w, r, log, httpx.ErrSaaSInfoDisabled)
+		})
+	}
+	guarded := middleware.NoStore(requireKey(h))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength > maxBodyBytes {
+			httpx.RespondError(w, r, log, httpx.ErrPayloadTooLarge)
+			return
+		}
+		guarded.ServeHTTP(w, r)
+	})
 }
 
 // Why: a "/" catch-all would turn every 405 into 404, so the mux's own 404/405 answer is rewritten as JSON instead.

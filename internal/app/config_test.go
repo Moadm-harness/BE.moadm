@@ -14,11 +14,10 @@ func validEnv() map[string]string {
 		"MOADM_JWT_SECRET":            strings.Repeat("j", 40),
 		"MOADM_KEY_ENCRYPTION_SECRET": strings.Repeat("k", 40),
 		"MOADM_PUBLIC_BASE_URL":       "https://kit.example.com",
-
-		"MOADM_PADDLE_API_KEY":          "test-paddle-api-key",
-		"MOADM_PADDLE_WEBHOOK_SECRET":   "test-paddle-webhook-key",
-		"MOADM_PADDLE_PRICE_ID_MONTHLY": "pri_test_month",
-		"MOADM_PADDLE_PRICE_ID_YEARLY":  "pri_test_year",
+		"MOADM_FE_BASE_URL":           "https://app.example.com",
+		"MOADM_MAIL_DRIVER":           "resend",
+		"MOADM_RESEND_API_KEY":        "re_test_key",
+		"MOADM_RESEND_FROM":           "Moadm <no-reply@example.com>",
 	}
 }
 
@@ -54,6 +53,16 @@ func TestEC27_LoadConfig_RejectsInvalid(t *testing.T) {
 		{name: "port_65536", key: "MOADM_PORT", value: "65536"},
 		{name: "cors_wildcard", key: "MOADM_CORS_ALLOWED_ORIGINS", value: "*"},
 		{name: "cors_wildcard_in_list", key: "MOADM_CORS_ALLOWED_ORIGINS", value: "https://app.example.com,*"},
+		{name: "fe_url_missing", key: "MOADM_FE_BASE_URL", remove: true},
+		{name: "fe_url_not_http", key: "MOADM_FE_BASE_URL", value: "ftp://app.example.com"},
+		{name: "fe_url_query", key: "MOADM_FE_BASE_URL", value: "https://app.example.com?a=1"},
+		{name: "mail_driver_missing", key: "MOADM_MAIL_DRIVER", remove: true},
+		{name: "mail_driver_unknown", key: "MOADM_MAIL_DRIVER", value: "sendmail"},
+		{name: "resend_key_missing", key: "MOADM_RESEND_API_KEY", remove: true},
+		{name: "resend_from_missing", key: "MOADM_RESEND_FROM", remove: true},
+		{name: "resend_from_not_address", key: "MOADM_RESEND_FROM", value: "not-an-address"},
+		// Why: the log driver prints verification links, so a public server must not use it.
+		{name: "log_driver_on_public_url", key: "MOADM_MAIL_DRIVER", value: "log"},
 	}
 
 	t.Run("baseline_env_is_valid", func(t *testing.T) {
@@ -75,4 +84,35 @@ func TestEC27_LoadConfig_RejectsInvalid(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLoadConfig_MailSettings(t *testing.T) {
+	t.Run("log_driver_on_localhost", func(t *testing.T) {
+		env := validEnv()
+		env["MOADM_MAIL_DRIVER"] = "log"
+		env["MOADM_PUBLIC_BASE_URL"] = "http://localhost:8080"
+		if _, err := app.LoadConfig(lookupFrom(env)); err != nil {
+			t.Fatalf("LoadConfig error = %v, want nil", err)
+		}
+	})
+	t.Run("fe_url_trailing_slash_is_trimmed", func(t *testing.T) {
+		env := validEnv()
+		env["MOADM_FE_BASE_URL"] = "https://app.example.com/"
+		cfg, err := app.LoadConfig(lookupFrom(env))
+		if err != nil {
+			t.Fatalf("LoadConfig error = %v", err)
+		}
+		if cfg.FEBaseURL != "https://app.example.com" {
+			t.Errorf("FEBaseURL = %q, want no trailing slash", cfg.FEBaseURL)
+		}
+	})
+	t.Run("resend_values_are_read", func(t *testing.T) {
+		cfg, err := app.LoadConfig(lookupFrom(validEnv()))
+		if err != nil {
+			t.Fatalf("LoadConfig error = %v", err)
+		}
+		if cfg.MailDriver != "resend" || cfg.ResendAPIKey != "re_test_key" || cfg.ResendFrom != "Moadm <no-reply@example.com>" {
+			t.Errorf("mail config = %q %q %q", cfg.MailDriver, cfg.ResendAPIKey, cfg.ResendFrom)
+		}
+	})
 }
