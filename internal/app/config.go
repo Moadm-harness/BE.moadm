@@ -32,6 +32,10 @@ type Config struct {
 	KeyEncryptionSecret string
 	PublicBaseURL       string
 	CORSAllowedOrigins  []string
+	StorageDir          string
+	PaddleAPIKey        string
+	PaddleWebhookSecret string
+	PaddleAPIBase       string
 }
 
 // LoadConfig reads and validates configuration through lookup.

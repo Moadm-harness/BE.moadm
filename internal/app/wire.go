@@ -41,6 +41,13 @@ type Options struct {
 	Rand            io.Reader
 	Logger          *slog.Logger
 	MigrationsFS    fs.FS
+
+	FileStore          usecase.FileStore
+	RepoFetcher        usecase.RepoFetcher
+	Payment            usecase.PaymentProvider
+	MaxFileBytes       int64
+	ArchiveLimiter     *hash.Limiter
+	ArchiveWaitTimeout time.Duration
 }
 
 // NewHandler builds the full HTTP handler with middleware and routes.

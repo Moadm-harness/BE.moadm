@@ -14,6 +14,8 @@ func validEnv() map[string]string {
 		"MOADM_JWT_SECRET":            strings.Repeat("j", 40),
 		"MOADM_KEY_ENCRYPTION_SECRET": strings.Repeat("k", 40),
 		"MOADM_PUBLIC_BASE_URL":       "https://kit.example.com",
+		"MOADM_PADDLE_API_KEY":        strings.Repeat("p", 40),
+		"MOADM_PADDLE_WEBHOOK_SECRET": strings.Repeat("w", 40),
 	}
 }
 
