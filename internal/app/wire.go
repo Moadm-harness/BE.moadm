@@ -19,6 +19,7 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/platform/token"
 	"github.com/Moadm-harness/BE.moadm/internal/repository"
 	"github.com/Moadm-harness/BE.moadm/internal/rest"
+	"github.com/Moadm-harness/BE.moadm/internal/rest/mcpapi"
 	"github.com/Moadm-harness/BE.moadm/internal/rest/middleware"
 	"github.com/Moadm-harness/BE.moadm/internal/usecase"
 )
@@ -66,6 +67,7 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 		kits:       rest.NewKitHandler(usecase.NewKitUsecase(kits, opts.Survey, opts.Clock, opts.Rand), log),
 		connection: rest.NewConnectionHandler(connUsecase, cfg.PublicBaseURL, log),
 		remote:     rest.NewRemoteHandler(connUsecase, log),
+		mcp:        mcpapi.New(mcpapi.Config{Tools: []mcpapi.ToolSpec{mcpapi.DiagTool()}, Logger: log}),
 		requireJWT: middleware.RequireJWT(authUsecase, log),
 		requireKey: middleware.RequireAccountKey(connUsecase, log),
 	}, log)

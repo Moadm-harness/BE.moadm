@@ -7,6 +7,7 @@ import (
 
 const (
 	remotePathPrefix = "/v1/remote/"
+	mcpPath          = "/mcp"
 	allowedMethods   = "GET, POST, PUT, DELETE"
 	allowedHeaders   = "Authorization, Content-Type"
 	preflightMaxAge  = "600"
@@ -24,8 +25,8 @@ func CORS(origins []string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			preflight := r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != ""
-			// Why: AI tools call the remote API with an account key, so browsers get no CORS grant for it.
-			if !strings.HasPrefix(r.URL.Path, remotePathPrefix) {
+			// Why: AI tools call the remote API and /mcp with an account key, so browsers get no CORS grant for them.
+			if !strings.HasPrefix(r.URL.Path, remotePathPrefix) && r.URL.Path != mcpPath {
 				h := w.Header()
 				h.Add("Vary", "Origin")
 				if origin := r.Header.Get("Origin"); allowed[origin] {

@@ -15,6 +15,7 @@ type routes struct {
 	kits       *rest.KitHandler
 	connection *rest.ConnectionHandler
 	remote     *rest.RemoteHandler
+	mcp        http.Handler
 	requireJWT func(http.Handler) http.Handler
 	requireKey func(http.Handler) http.Handler
 }
@@ -39,6 +40,7 @@ func newRouter(rt routes, log *slog.Logger) http.Handler {
 	mux.Handle("POST /v1/account/key", secretJWT(rt.connection.RotateKey))
 	mux.Handle("DELETE /v1/account/key", jwt(rt.connection.RevokeKey))
 	mux.Handle("GET /v1/remote/kits/{kitId}", middleware.NoStore(rt.requireKey(http.HandlerFunc(rt.remote.Get))))
+	mux.Handle("POST /mcp", middleware.NoStore(rt.requireKey(rt.mcp)))
 	return jsonFallback(mux, log)
 }
 
