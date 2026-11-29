@@ -18,11 +18,13 @@ const (
 
 // Survey is the survey catalog: questions, fragments, and composition rules.
 type Survey struct {
-	Version        string     `json:"version"`
-	ToolQuestionID string     `json:"toolQuestionId"`
-	Fragments      []Fragment `json:"fragments"`
-	Questions      []Question `json:"questions"`
-	Rules          []Rule     `json:"rules"`
+	Version        string        `json:"version"`
+	ToolQuestionID string        `json:"toolQuestionId"`
+	Fragments      []Fragment    `json:"fragments"`
+	Questions      []Question    `json:"questions"`
+	Rules          []Rule        `json:"rules"`
+	Marketplaces   []Marketplace `json:"marketplaces,omitempty"`
+	Plugins        []Plugin      `json:"plugins,omitempty"`
 
 	idx index
 }
@@ -57,11 +59,12 @@ type ShowIf struct {
 	AnyOf      []string `json:"anyOf"`
 }
 
-// Option is one answer choice and the fragments it selects.
+// Option is one answer choice, the fragments it selects, and the tags it adds to the plugin match.
 type Option struct {
 	ID        string   `json:"id"`
 	Label     string   `json:"label"`
 	Fragments []string `json:"fragments"`
+	Tags      []string `json:"tags,omitempty"`
 }
 
 // Rule is a composition rule of type replace, imply, or exclusive.
@@ -82,6 +85,7 @@ type index struct {
 	fragment map[string]int
 	question map[string]int
 	options  []map[string]bool
+	plugin   map[string]int
 }
 
 // Parse decodes survey JSON and rejects unknown fields.
@@ -100,7 +104,12 @@ func Parse(data []byte) (*Survey, error) {
 }
 
 func buildIndex(s *Survey) index {
-	idx := index{fragment: map[string]int{}, question: map[string]int{}, options: make([]map[string]bool, len(s.Questions))}
+	idx := index{fragment: map[string]int{}, question: map[string]int{}, options: make([]map[string]bool, len(s.Questions)), plugin: map[string]int{}}
+	for i, p := range s.Plugins {
+		if _, dup := idx.plugin[p.ID]; !dup {
+			idx.plugin[p.ID] = i
+		}
+	}
 	for i, f := range s.Fragments {
 		if _, dup := idx.fragment[f.ID]; !dup {
 			idx.fragment[f.ID] = i
@@ -140,6 +149,7 @@ func (s *Survey) Check() error {
 	c.questions()
 	c.tool()
 	c.rules()
+	c.plugins()
 	return errors.Join(c.errs...)
 }
 

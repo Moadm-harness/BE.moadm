@@ -46,73 +46,78 @@
       {"id": "gemini", "label": "Gemini", "fragments": []},
       {"id": "antigravity", "label": "Antigravity", "fragments": []}
     ]},
+    {"id": "dev_area", "category": "dev_area", "text": "주로 무엇을 만듭니까?", "type": "multi", "required": false, "options": [
+      {"id": "backend", "label": "서버와 API", "fragments": [], "tags": ["backend", "dev-workflow"]},
+      {"id": "frontend", "label": "화면", "fragments": [], "tags": ["frontend", "dev-workflow", "ui"]},
+      {"id": "notes", "label": "기록과 문서", "fragments": [], "tags": ["notes"]}
+    ]},
     {"id": "ui_build", "category": "ui", "text": "AI가 화면을 만듭니까?", "type": "single", "required": true, "options": [
-      {"id": "yes", "label": "예", "fragments": []},
+      {"id": "yes", "label": "예", "fragments": [], "tags": ["ui"]},
       {"id": "no", "label": "아니오", "fragments": []}
     ]},
     {"id": "ui_focus", "category": "ui", "text": "화면에서 무엇이 중요합니까?", "type": "multi", "required": true, "showIf": {"questionId": "ui_build", "anyOf": ["yes"]}, "options": [
-      {"id": "clean", "label": "깔끔하고 빠르게", "fragments": ["ui-quality"]},
-      {"id": "unique", "label": "남과 다르게", "fragments": ["ui-no-ai-look"]},
-      {"id": "my_design", "label": "내 디자인 그대로", "fragments": ["ui-design-link"]}
+      {"id": "clean", "label": "깔끔하고 빠르게", "fragments": ["ui-quality"], "tags": ["ui", "design-quality"]},
+      {"id": "unique", "label": "남과 다르게", "fragments": ["ui-no-ai-look"], "tags": ["ui", "design-quality"]},
+      {"id": "my_design", "label": "내 디자인 그대로", "fragments": ["ui-design-link"], "tags": ["ui", "design"]}
     ]},
     {"id": "workflow", "category": "workflow", "text": "AI가 얼마나 꼼꼼하면 좋겠습니까?", "type": "single", "required": true, "options": [
       {"id": "fast", "label": "빨리 만들어 봅니다", "fragments": ["flow-fast"]},
-      {"id": "plan", "label": "계획을 먼저 봅니다", "fragments": ["flow-plan-first"]},
-      {"id": "strict", "label": "엄격하게 검사합니다", "fragments": ["flow-strict"]}
+      {"id": "plan", "label": "계획을 먼저 봅니다", "fragments": ["flow-plan-first"], "tags": ["workflow"]},
+      {"id": "strict", "label": "엄격하게 검사합니다", "fragments": ["flow-strict"], "tags": ["workflow", "quality"]}
     ]},
     {"id": "review", "category": "review", "text": "AI가 만든 것을 어떻게 검사합니까?", "type": "single", "required": true, "options": [
       {"id": "none", "label": "검사하지 않습니다", "fragments": []},
-      {"id": "self", "label": "AI가 다시 봅니다", "fragments": ["review-self", "review-simplify"]},
-      {"id": "security", "label": "보안까지 봅니다", "fragments": ["review-self", "review-simplify", "review-security"]}
+      {"id": "self", "label": "AI가 다시 봅니다", "fragments": ["review-self", "review-simplify"], "tags": ["review"]},
+      {"id": "security", "label": "보안까지 봅니다", "fragments": ["review-self", "review-simplify", "review-security"], "tags": ["review", "security", "quality"]}
     ]},
     {"id": "memory", "category": "memory", "text": "AI가 지난 대화를 기억해야 합니까?", "type": "single", "required": true, "options": [
       {"id": "none", "label": "필요 없습니다", "fragments": []},
-      {"id": "basic", "label": "중요한 것만", "fragments": ["memory-basic"]},
-      {"id": "long", "label": "오래 기억합니다", "fragments": ["memory-long"]}
+      {"id": "basic", "label": "중요한 것만", "fragments": ["memory-basic"], "tags": ["memory"]},
+      {"id": "long", "label": "오래 기억합니다", "fragments": ["memory-long"], "tags": ["memory", "notes"]}
     ]},
     {"id": "info", "category": "info", "text": "AI가 최신 정보를 찾아봐야 합니까?", "type": "single", "required": true, "options": [
       {"id": "none", "label": "필요 없습니다", "fragments": []},
-      {"id": "docs", "label": "사용 설명서만", "fragments": ["info-docs"]},
-      {"id": "web", "label": "인터넷 검색까지", "fragments": ["info-docs", "info-web-search"]}
+      {"id": "docs", "label": "사용 설명서만", "fragments": ["info-docs"], "tags": ["docs"]},
+      {"id": "web", "label": "인터넷 검색까지", "fragments": ["info-docs", "info-web-search"], "tags": ["docs", "web"]}
     ]},
     {"id": "verify", "category": "verify", "text": "AI가 직접 눌러 보고 확인해야 합니까?", "type": "single", "required": true, "options": [
-      {"id": "yes", "label": "예", "fragments": ["verify-browser"]},
+      {"id": "yes", "label": "예", "fragments": ["verify-browser"], "tags": ["browser", "testing"]},
       {"id": "no", "label": "아니오", "fragments": []}
     ]},
     {"id": "autonomy", "category": "autonomy", "text": "AI가 혼자 얼마나 오래 일합니까?", "type": "single", "required": true, "options": [
       {"id": "ask_often", "label": "자주 물어봅니다", "fragments": ["autonomy-ask-often"]},
       {"id": "important_only", "label": "중요한 것만 물어봅니다", "fragments": []},
-      {"id": "until_done", "label": "끝날 때까지 혼자 합니다", "fragments": ["autonomy-loop"]}
+      {"id": "until_done", "label": "끝날 때까지 혼자 합니다", "fragments": ["autonomy-loop"], "tags": ["automation"]}
     ]},
     {"id": "forbidden", "category": "safety", "text": "AI가 절대 하면 안 되는 일은 무엇입니까? (여러 개)", "type": "multi", "required": false, "options": [
-      {"id": "delete_files", "label": "파일 지우기", "fragments": ["guard-no-delete"]},
-      {"id": "paid_actions", "label": "돈이 드는 작업", "fragments": ["guard-no-paid"]},
-      {"id": "production", "label": "운영 중인 서비스 바꾸기", "fragments": ["guard-no-production"]}
+      {"id": "delete_files", "label": "파일 지우기", "fragments": ["guard-no-delete"], "tags": ["safety"]},
+      {"id": "paid_actions", "label": "돈이 드는 작업", "fragments": ["guard-no-paid"], "tags": ["safety"]},
+      {"id": "production", "label": "운영 중인 서비스 바꾸기", "fragments": ["guard-no-production"], "tags": ["safety"]}
     ]},
     {"id": "server_access", "category": "safety", "text": "AI가 내 서버나 계정을 만집니까?", "type": "single", "required": true, "options": [
       {"id": "none", "label": "만지지 않습니다", "fragments": []},
-      {"id": "read", "label": "보기만 합니다", "fragments": ["safety-server-read"]},
-      {"id": "deploy", "label": "올리기까지 합니다", "fragments": ["safety-server-deploy"]}
+      {"id": "read", "label": "보기만 합니다", "fragments": ["safety-server-read"], "tags": ["server"]},
+      {"id": "deploy", "label": "올리기까지 합니다", "fragments": ["safety-server-deploy"], "tags": ["server", "deploy"]}
     ]},
     {"id": "new_fragments", "category": "safety", "text": "새 조각을 어떻게 다룹니까?", "type": "single", "required": true, "options": [
       {"id": "vetted_only", "label": "검수된 것만 씁니다", "fragments": ["safety-fragment-vetting"]},
       {"id": "free", "label": "자유롭게 씁니다", "fragments": ["safety-fragment-warn"]}
     ]},
     {"id": "services", "category": "connect", "text": "어떤 서비스를 같이 씁니까? (여러 개)", "type": "multi", "required": false, "options": [
-      {"id": "github", "label": "GitHub", "fragments": ["connect-github"]},
-      {"id": "figma", "label": "Figma", "fragments": ["connect-figma"]},
-      {"id": "notion", "label": "Notion", "fragments": ["connect-notion"]},
-      {"id": "slack", "label": "Slack", "fragments": ["connect-slack"]}
+      {"id": "github", "label": "GitHub", "fragments": ["connect-github"], "tags": ["github", "scm"]},
+      {"id": "figma", "label": "Figma", "fragments": ["connect-figma"], "tags": ["figma", "design"]},
+      {"id": "notion", "label": "Notion", "fragments": ["connect-notion"], "tags": ["notion", "notes"]},
+      {"id": "slack", "label": "Slack", "fragments": ["connect-slack"], "tags": ["slack"]}
     ]},
     {"id": "explain", "category": "expression", "text": "AI가 어떻게 설명하면 좋겠습니까?", "type": "single", "required": true, "options": [
-      {"id": "plain", "label": "쉬운 말로", "fragments": ["expr-plain"]},
+      {"id": "plain", "label": "쉬운 말로", "fragments": ["expr-plain"], "tags": ["explain"]},
       {"id": "normal", "label": "보통", "fragments": []},
       {"id": "expert", "label": "전문 용어로", "fragments": []}
     ]},
     {"id": "other_work", "category": "expression", "text": "코드 말고 다른 일도 시킵니까? (여러 개)", "type": "multi", "required": false, "options": [
-      {"id": "writing", "label": "글쓰기", "fragments": ["expr-writing"]},
-      {"id": "seo", "label": "검색 노출", "fragments": ["expr-seo"]},
-      {"id": "sns", "label": "SNS 운영", "fragments": ["expr-sns"]}
+      {"id": "writing", "label": "글쓰기", "fragments": ["expr-writing"], "tags": ["writing"]},
+      {"id": "seo", "label": "검색 노출", "fragments": ["expr-seo"], "tags": ["writing", "seo"]},
+      {"id": "sns", "label": "SNS 운영", "fragments": ["expr-sns"], "tags": ["writing", "sns"]}
     ]}
   ],
   "rules": [
@@ -122,5 +127,30 @@
     {"id": "R4", "type": "replace", "description": "혼자 반복과 엄격한 검사를 같이 고르면 엄격한 검사를 계획 먼저로 바꾼다.", "when": ["autonomy-loop"], "from": "flow-strict", "to": "flow-plan-first"},
     {"id": "R5", "type": "imply", "description": "혼자 반복을 고르면 차단 규칙을 항상 넣는다.", "hasFragment": ["autonomy-loop"], "add": "guard-basic"},
     {"id": "R6", "type": "imply", "description": "키가 필요한 조각이 1개라도 있으면 키 보관을 넣는다.", "anyRequiresKey": true, "add": "safety-key-vault"}
+  ],
+  "marketplaces": [
+    {"id": "harness-plugins", "source": "kangmomin/harness-plugins"},
+    {"id": "claude-plugins-official", "source": "anthropics/claude-plugins-official", "builtin": true}
+  ],
+  "plugins": [
+    {"id": "common", "marketplace": "harness-plugins", "title": "공통 워크플로우", "description": "구현 전 인터뷰, 커밋, PR 스킬을 한 번에 넣는다.", "tags": ["dev-workflow", "workflow", "scm"], "core": ["dev-workflow", "workflow"], "vetted": true},
+    {"id": "be-harness", "marketplace": "harness-plugins", "title": "백엔드 하네스", "description": "스펙, 계획, 구현, 품질 검사를 거쳐 PR까지 간다.", "tags": ["backend", "dev-workflow", "testing", "quality"], "requires": ["common"], "core": ["backend"], "vetted": true},
+    {"id": "fe-harness", "marketplace": "harness-plugins", "title": "프론트엔드 하네스", "description": "컴포넌트 중심으로 스펙부터 접근성 검사, PR까지 간다.", "tags": ["frontend", "dev-workflow", "ui", "testing", "quality"], "requires": ["common"], "core": ["frontend"], "vetted": true},
+    {"id": "work-log", "marketplace": "harness-plugins", "title": "작업 기록", "description": "작업 기록 폴더를 위키로 관리한다.", "tags": ["notes", "memory", "docs"], "core": ["notes", "memory"], "vetted": true},
+    {"id": "harness-settings", "marketplace": "harness-plugins", "title": "하네스 설정", "description": "다른 모델 리뷰 켜기와 끄기를 한 곳에서 정한다.", "tags": ["review", "quality", "dev-workflow"], "core": ["review"], "vetted": true},
+    {"id": "code-review", "marketplace": "claude-plugins-official", "title": "코드 리뷰", "description": "여러 에이전트가 PR을 검토한다.", "tags": ["review", "quality", "scm"], "core": ["review"], "vetted": true},
+    {"id": "security-guidance", "marketplace": "claude-plugins-official", "title": "보안 안내", "description": "수정할 때 보안 위험을 경고한다.", "tags": ["security", "safety", "review"], "core": ["security"], "vetted": true},
+    {"id": "code-simplifier", "marketplace": "claude-plugins-official", "title": "코드 단순화", "description": "코드를 더 읽기 쉽게 다듬는다.", "tags": ["quality", "review"], "core": ["review"], "vetted": true},
+    {"id": "frontend-design", "marketplace": "claude-plugins-official", "title": "화면 디자인", "description": "품질 높은 화면을 만든다.", "tags": ["ui", "design-quality", "frontend"], "core": ["ui", "design-quality"], "vetted": true},
+    {"id": "commit-commands", "marketplace": "claude-plugins-official", "title": "커밋 명령", "description": "커밋, 푸시, PR 만들기를 돕는다.", "tags": ["scm", "dev-workflow"], "core": ["scm"], "vetted": true},
+    {"id": "feature-dev", "marketplace": "claude-plugins-official", "title": "기능 개발 흐름", "description": "코드 분석부터 설계, 구현까지 순서를 잡아 준다.", "tags": ["workflow", "dev-workflow"], "core": ["workflow"], "vetted": true},
+    {"id": "claude-md-management", "marketplace": "claude-plugins-official", "title": "CLAUDE.md 관리", "description": "CLAUDE.md를 점검하고 세션에서 배운 것을 남긴다.", "tags": ["memory", "docs"], "core": ["memory"], "vetted": true},
+    {"id": "context7", "marketplace": "claude-plugins-official", "title": "최신 문서 조회", "description": "라이브러리의 최신 문서를 찾아 준다.", "tags": ["docs", "web"], "core": ["docs"], "vetted": true},
+    {"id": "playwright", "marketplace": "claude-plugins-official", "title": "브라우저 테스트", "description": "브라우저를 열어 직접 눌러 보고 확인한다.", "tags": ["browser", "testing"], "core": ["browser"], "vetted": true},
+    {"id": "github", "marketplace": "claude-plugins-official", "title": "GitHub 연결", "description": "저장소, 이슈, PR을 다룬다.", "tags": ["github", "scm"], "core": ["github"], "vetted": true},
+    {"id": "figma", "marketplace": "claude-plugins-official", "title": "Figma 연결", "description": "Figma 디자인 파일을 읽는다.", "tags": ["figma", "design"], "core": ["figma"], "vetted": true},
+    {"id": "notion", "marketplace": "claude-plugins-official", "title": "Notion 연결", "description": "Notion 페이지를 검색하고 고친다.", "tags": ["notion", "notes"], "core": ["notion"], "vetted": true},
+    {"id": "slack", "marketplace": "claude-plugins-official", "title": "Slack 연결", "description": "Slack 메시지와 채널을 읽는다.", "tags": ["slack"], "core": ["slack"], "vetted": true},
+    {"id": "explanatory-output-style", "marketplace": "claude-plugins-official", "title": "쉬운 설명 모드", "description": "구현 선택의 이유를 함께 설명한다.", "tags": ["explain"], "core": ["explain"], "vetted": true}
   ]
 }
