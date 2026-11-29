@@ -197,3 +197,30 @@ func TestSubEC10_Decide_UnknownStatusOrNewUnknownPriceIsIgnored(t *testing.T) {
 		})
 	}
 }
+
+func TestSinglePrice_Decide_OnlyTheSoldPriceCreatesARow(t *testing.T) {
+	monthlyOnly := subscription.NewCatalog(monthlyPrice, "")
+	version := periodStart.Add(5 * time.Second).UnixMicro()
+
+	result, row := subscription.Decide(nil, observation("active", monthlyPrice, "acc-1"), version, true, monthlyOnly, newRow)
+	if result != subscription.ResultProcessed || row == nil || row.Interval != subscription.IntervalMonth || row.PriceID != monthlyPrice {
+		t.Fatalf("Decide(sold price) = %q, %+v, want a monthly row", result, row)
+	}
+
+	// A price that is not sold, and an empty price ID, must never match the missing yearly price.
+	empty := observation("active", monthlyPrice, "acc-1")
+	empty.PriceIDs = []string{""}
+	cases := map[string]subscription.Observation{
+		"yearly_not_sold": observation("active", yearlyPrice, "acc-1"),
+		"empty_price_id":  empty,
+		"no_price":        observation("active", "", "acc-1"),
+	}
+	for name, obs := range cases {
+		t.Run(name, func(t *testing.T) {
+			result, row := subscription.Decide(nil, obs, version, true, monthlyOnly, newRow)
+			if result != subscription.ResultIgnored || row != nil {
+				t.Errorf("Decide = %q, %+v, want ignored without a row", result, row)
+			}
+		})
+	}
+}

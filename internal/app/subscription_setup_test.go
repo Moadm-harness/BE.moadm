@@ -212,10 +212,7 @@ func TestSubEC24_LoadConfig_RejectsInvalidPaddleSettings(t *testing.T) {
 		{name: "webhook_secret_blank", key: envPaddleHookKey, value: "   "},
 		{name: "webhook_secret_change_me", key: envPaddleHookKey, value: "CHANGE_ME_hookmarker_b2_0123456789abcdef"},
 		{name: "webhook_secret_31_bytes", key: envPaddleHookKey, value: strings.Repeat("h", 31)},
-		{name: "only_yearly_price_set", key: envMonthlyPrice, remove: true, named: []string{envMonthlyPrice}},
-		{name: "only_yearly_price_set_monthly_blank", key: envMonthlyPrice, value: "  ", named: []string{envMonthlyPrice}},
 		{name: "monthly_price_change_me", key: envMonthlyPrice, value: "CHANGE_ME_monthmarker_c3"},
-		{name: "only_monthly_price_set", key: envYearlyPrice, remove: true},
 		{name: "yearly_price_change_me", key: envYearlyPrice, value: "CHANGE_ME_yearmarker_d4"},
 		{name: "same_price_ids", key: envYearlyPrice, value: "pri_cfg_month_33", named: []string{envMonthlyPrice, envYearlyPrice}},
 		{name: "same_price_ids_after_trim", key: envYearlyPrice, value: "  pri_cfg_month_33 ", named: []string{envMonthlyPrice, envYearlyPrice}},
@@ -278,15 +275,55 @@ func TestSubEC24_NewHandler_RejectsInvalidPaddleSettings(t *testing.T) {
 	}
 }
 
-func TestSubEC24_NewHandler_OnePriceIDTurnsSubscriptionOff(t *testing.T) {
-	for name, mutate := range map[string]func(*app.Config){
-		"empty_monthly_price": func(c *app.Config) { c.PaddlePriceIDMonthly = "" },
-		"empty_yearly_price":  func(c *app.Config) { c.PaddlePriceIDYearly = "" },
-	} {
+// One price ID is a valid setup: the plan then sells a single billing interval.
+func TestSubEC24_LoadConfig_AcceptsOnePriceID(t *testing.T) {
+	cases := map[string]struct {
+		mutate  func(env map[string]string)
+		monthly string
+		yearly  string
+	}{
+		"monthly_only":              {func(env map[string]string) { delete(env, envYearlyPrice) }, "pri_cfg_month_33", ""},
+		"monthly_only_yearly_blank": {func(env map[string]string) { env[envYearlyPrice] = "  " }, "pri_cfg_month_33", ""},
+		"yearly_only":               {func(env map[string]string) { delete(env, envMonthlyPrice) }, "", "pri_cfg_year_44"},
+		"yearly_only_monthly_blank": {func(env map[string]string) { env[envMonthlyPrice] = "  " }, "", "pri_cfg_year_44"},
+	}
+	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			e := newEnv(t, withSubscription())
-			off := e.variant("", mutate)
-			expectError(t, off.do(http.MethodGet, "/v1/plans", "", nil), http.StatusServiceUnavailable, "SUBSCRIPTION_DISABLED")
+			env := subscriptionEnv()
+			tc.mutate(env)
+			cfg, err := app.LoadConfig(lookupFrom(env))
+			if err != nil {
+				t.Fatalf("LoadConfig(one price) error = %v, want nil", err)
+			}
+			if !cfg.SubscriptionEnabled() || cfg.PaddlePriceIDMonthly != tc.monthly || cfg.PaddlePriceIDYearly != tc.yearly {
+				t.Errorf("enabled=%v monthly=%q yearly=%q, want enabled with monthly=%q yearly=%q",
+					cfg.SubscriptionEnabled(), cfg.PaddlePriceIDMonthly, cfg.PaddlePriceIDYearly, tc.monthly, tc.yearly)
+			}
+		})
+	}
+}
+
+// With one price the other checks still apply: the API key, the webhook secret, and a real (non placeholder) price ID.
+func TestSubEC24_LoadConfig_OnePriceIDStillNeedsTheRest(t *testing.T) {
+	cases := map[string]func(env map[string]string){
+		"no_api_key":        func(env map[string]string) { delete(env, envYearlyPrice); delete(env, envPaddleKey) },
+		"no_webhook_secret": func(env map[string]string) { delete(env, envYearlyPrice); delete(env, envPaddleHookKey) },
+		"placeholder_price": func(env map[string]string) {
+			delete(env, envYearlyPrice)
+			env[envMonthlyPrice] = "CHANGE_ME_monthmarker_c3"
+		},
+		"placeholder_yearly": func(env map[string]string) {
+			delete(env, envMonthlyPrice)
+			env[envYearlyPrice] = "CHANGE_ME_yearmarker_d4"
+		},
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			env := subscriptionEnv()
+			mutate(env)
+			if _, err := app.LoadConfig(lookupFrom(env)); err == nil {
+				t.Fatal("LoadConfig accepted the settings, want an error")
+			}
 		})
 	}
 }

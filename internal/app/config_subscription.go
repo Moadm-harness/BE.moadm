@@ -16,21 +16,21 @@ const (
 func loadSubscription(get func(string) string, cfg *Config) []error {
 	cfg.PaddlePriceIDMonthly = get(envPaddleMonthlyPriceName)
 	cfg.PaddlePriceIDYearly = get(envPaddleYearlyPriceName)
-	if (cfg.PaddlePriceIDMonthly == "") != (cfg.PaddlePriceIDYearly == "") {
-		return []error{fmt.Errorf("%s and %s must be set together", envPaddleMonthlyPriceName, envPaddleYearlyPriceName)}
-	}
 	if !cfg.SubscriptionEnabled() {
 		return nil
 	}
-	problems := []error{
-		checkPaddleValue(envPaddleKeyName, cfg.PaddleAPIKey),
-		checkPaddleValue(envPaddleMonthlyPriceName, cfg.PaddlePriceIDMonthly),
-		checkPaddleValue(envPaddleYearlyPriceName, cfg.PaddlePriceIDYearly),
+	problems := []error{checkPaddleValue(envPaddleKeyName, cfg.PaddleAPIKey)}
+	// Why: one price alone is a valid setup (a single billing interval). A price that is not set is simply not sold, so only a set one is checked.
+	if cfg.PaddlePriceIDMonthly != "" {
+		problems = append(problems, checkPaddleValue(envPaddleMonthlyPriceName, cfg.PaddlePriceIDMonthly))
+	}
+	if cfg.PaddlePriceIDYearly != "" {
+		problems = append(problems, checkPaddleValue(envPaddleYearlyPriceName, cfg.PaddlePriceIDYearly))
 	}
 	if cfg.PaddleWebhookSecret == "" {
 		problems = append(problems, checkPaddleValue(envPaddleWebhookName, ""))
 	}
-	if cfg.PaddlePriceIDMonthly == cfg.PaddlePriceIDYearly {
+	if cfg.PaddlePriceIDMonthly != "" && cfg.PaddlePriceIDMonthly == cfg.PaddlePriceIDYearly {
 		problems = append(problems, fmt.Errorf("%s must differ from %s", envPaddleYearlyPriceName, envPaddleMonthlyPriceName))
 	}
 	// Why: the Paddle SDK keeps only the scheme and host of the base URL, so a path would be dropped without notice.
@@ -41,8 +41,9 @@ func loadSubscription(get func(string) string, cfg *Config) []error {
 }
 
 // SubscriptionEnabled reports whether the subscription API is served, subscription webhooks are applied, and the kit APIs check the subscription.
+// It is on when at least one of the monthly and yearly price IDs is set.
 func (c Config) SubscriptionEnabled() bool {
-	return c.PaddlePriceIDMonthly != "" && c.PaddlePriceIDYearly != ""
+	return c.PaddlePriceIDMonthly != "" || c.PaddlePriceIDYearly != ""
 }
 
 func checkPaddleValue(key, value string) error {

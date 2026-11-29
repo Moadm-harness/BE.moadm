@@ -89,8 +89,9 @@ func (u *SubscriptionUsecase) ChangeInterval(ctx context.Context, accountID stri
 		return subscription.Subscription{}, subscription.ErrSameInterval
 	}
 	priceID, ok := u.catalog.PriceID(current.PlanCode, interval)
+	// Why: a plan may sell only one interval, and then there is nothing to change to. That is a refusal, not a server fault.
 	if !ok {
-		return subscription.Subscription{}, fmt.Errorf("플랜 %q에 %s 주기 가격이 없습니다", current.PlanCode, interval)
+		return subscription.Subscription{}, subscription.ErrNotChangeable
 	}
 	return u.changeInPaddle(ctx, current.PaddleSubscriptionID, func(ctx context.Context) (paddle.Snapshot, error) {
 		return u.gateway.ChangePrice(ctx, current.PaddleSubscriptionID, priceID)

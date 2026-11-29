@@ -199,7 +199,7 @@ func (o Options) withDefaults() Options {
 	return o
 }
 
-// Why: without both price IDs nothing subscription-related is built, so the subscription routes answer 503 and the kit APIs skip the check.
+// Why: without any price ID nothing subscription-related is built, so the subscription routes answer 503 and the kit APIs skip the check.
 func newSubscription(cfg Config, db *sql.DB, opts Options, paymentOn bool) (*rest.SubscriptionHandler, rest.IgnoredEventHook, func(http.Handler) http.Handler, func(http.Handler) http.Handler) {
 	if !cfg.SubscriptionEnabled() {
 		passThrough := func(next http.Handler) http.Handler { return next }
@@ -236,13 +236,11 @@ func newSubscription(cfg Config, db *sql.DB, opts Options, paymentOn bool) (*res
 		middleware.RequireEntitlement(subs, subscription.ProductSaaSInfo, log)
 }
 
-// Why: a Config that skipped LoadConfig is checked too, so the subscription feature never runs with missing or equal price IDs.
+// Why: a Config that skipped LoadConfig is checked too, so the subscription feature never runs with no price ID or two equal ones.
 func checkPaddleSettings(cfg Config) error {
 	switch {
-	case cfg.PaddlePriceIDMonthly == "":
-		return errors.New("PaddlePriceIDMonthly is required")
-	case cfg.PaddlePriceIDYearly == "":
-		return errors.New("PaddlePriceIDYearly is required")
+	case cfg.PaddlePriceIDMonthly == "" && cfg.PaddlePriceIDYearly == "":
+		return errors.New("at least one of PaddlePriceIDMonthly and PaddlePriceIDYearly is required")
 	case cfg.PaddlePriceIDMonthly == cfg.PaddlePriceIDYearly:
 		return errors.New("PaddlePriceIDYearly must differ from PaddlePriceIDMonthly")
 	}

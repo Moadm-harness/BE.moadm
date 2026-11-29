@@ -254,3 +254,16 @@ func TestBackfill_StoredUnderAnotherAccountIsAnError(t *testing.T) {
 		t.Fatalf("error = %v, want ErrSubscriptionOwnedByOther", err)
 	}
 }
+
+func TestSinglePrice_ChangeInterval_NoPriceForTheTargetIsNotChangeable(t *testing.T) {
+	subs := &fakeSubscriptions{valid: validSub(subscription.StatusActive, ""), result: subscription.ResultProcessed}
+	gw := &fakePaddle{}
+	u := usecase.NewSubscriptionUsecase(subs, gw, subscription.NewCatalog(subMonthlyPrice, ""), clock.System{}, rand.Reader)
+	_, err := u.ChangeInterval(context.Background(), "acc-1", subscription.IntervalYear)
+	if !errors.Is(err, subscription.ErrNotChangeable) {
+		t.Fatalf("error = %v, want ErrNotChangeable", err)
+	}
+	if len(gw.calls) != 0 {
+		t.Errorf("Paddle calls = %v, want none", gw.calls)
+	}
+}
