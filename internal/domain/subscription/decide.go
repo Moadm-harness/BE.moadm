@@ -10,6 +10,7 @@ const (
 	ResultStale     Result = "stale"
 	ResultIgnored   Result = "ignored"
 	ResultUnmatched Result = "unmatched"
+	// Why: a repeated event ID keeps its first webhook_events row, so this value is returned but never stored.
 	ResultDuplicate Result = "duplicate"
 )
 
@@ -45,5 +46,45 @@ type DecideFunc func(existing *Subscription, obs Observation, version int64, acc
 
 // Decide returns the result of applying obs at version and, for ResultProcessed, the row to store.
 func Decide(existing *Subscription, obs Observation, version int64, accountExists bool, c Catalog, cand Candidate) (Result, *Subscription) {
-	return "", nil
+	status := Status(obs.Status)
+	if !status.known() {
+		return ResultIgnored, nil
+	}
+	if existing == nil && (obs.AccountID == "" || !accountExists) {
+		return ResultUnmatched, nil
+	}
+	if existing != nil && version < existing.Version {
+		return ResultStale, nil
+	}
+	price, priceKnown := c.firstKnownPrice(obs.PriceIDs)
+	if existing == nil && !priceKnown {
+		return ResultIgnored, nil
+	}
+
+	row := Subscription{
+		PaddleSubscriptionID: obs.PaddleSubscriptionID,
+		PaddleCustomerID:     obs.PaddleCustomerID,
+		Status:               status,
+		PlanCode:             price.planCode,
+		PriceID:              price.priceID,
+		Interval:             price.interval,
+		CurrentPeriodStart:   obs.CurrentPeriodStart,
+		CurrentPeriodEnd:     obs.CurrentPeriodEnd,
+		ScheduledChange:      obs.ScheduledChange,
+		Version:              version,
+		UpdatedAt:            cand.Now,
+	}
+	if existing == nil {
+		row.ID, row.AccountID, row.CreatedAt = cand.ID, obs.AccountID, obs.CreatedAt
+		if row.CreatedAt.IsZero() {
+			row.CreatedAt = time.UnixMicro(version).UTC()
+		}
+		return ResultProcessed, &row
+	}
+	row.ID, row.AccountID, row.CreatedAt = existing.ID, existing.AccountID, existing.CreatedAt
+	// Why: a price outside the catalog says nothing about the plan, so the stored plan, price, and interval stay.
+	if !priceKnown {
+		row.PlanCode, row.PriceID, row.Interval = existing.PlanCode, existing.PriceID, existing.Interval
+	}
+	return ResultProcessed, &row
 }

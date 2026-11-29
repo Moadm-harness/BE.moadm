@@ -3,6 +3,8 @@ package subscription
 // PlanPro is the code of the paid plan.
 const PlanPro = "pro"
 
+const planProName = "Pro"
+
 // Plan is a paid plan with its products and Paddle prices.
 type Plan struct {
 	Code     string
@@ -18,19 +20,69 @@ type Price struct {
 }
 
 // Catalog maps Paddle price IDs to plans and plans to product codes.
-type Catalog struct{}
+type Catalog struct {
+	monthlyPriceID string
+	yearlyPriceID  string
+}
 
 // NewCatalog returns the catalog of the pro plan with its monthly and yearly Paddle price IDs.
 func NewCatalog(monthlyPriceID, yearlyPriceID string) Catalog {
-	return Catalog{}
+	return Catalog{monthlyPriceID: monthlyPriceID, yearlyPriceID: yearlyPriceID}
 }
 
 // Plans returns every plan in display order.
 func (c Catalog) Plans() []Plan {
-	return nil
+	return []Plan{{
+		Code:     PlanPro,
+		Name:     planProName,
+		Products: []string{ProductAIKit},
+		Prices: []Price{
+			{Interval: IntervalMonth, PaddlePriceID: c.monthlyPriceID},
+			{Interval: IntervalYear, PaddlePriceID: c.yearlyPriceID},
+		},
+	}}
 }
 
 // Products returns the product codes of planCode. An unknown plan has none.
 func (c Catalog) Products(planCode string) []string {
-	return nil
+	for _, p := range c.Plans() {
+		if p.Code == planCode {
+			return p.Products
+		}
+	}
+	return []string{}
+}
+
+// PriceID returns the Paddle price ID of planCode for interval.
+func (c Catalog) PriceID(planCode string, interval Interval) (string, bool) {
+	for _, p := range c.Plans() {
+		if p.Code != planCode {
+			continue
+		}
+		for _, price := range p.Prices {
+			if price.Interval == interval {
+				return price.PaddlePriceID, true
+			}
+		}
+	}
+	return "", false
+}
+
+type planPrice struct {
+	planCode string
+	interval Interval
+	priceID  string
+}
+
+func (c Catalog) firstKnownPrice(priceIDs []string) (planPrice, bool) {
+	for _, id := range priceIDs {
+		for _, p := range c.Plans() {
+			for _, price := range p.Prices {
+				if price.PaddlePriceID == id {
+					return planPrice{planCode: p.Code, interval: price.Interval, priceID: id}, true
+				}
+			}
+		}
+	}
+	return planPrice{}, false
 }
