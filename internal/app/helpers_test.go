@@ -300,25 +300,12 @@ func (e *testEnv) login(email, password string) *response {
 	return e.do(http.MethodPost, "/v1/auth/login", "", map[string]string{"email": email, "password": password})
 }
 
+// newAccount returns a signed-in account with one active subscription, because the kit save, update, connection, and remote APIs need one.
 func (e *testEnv) newAccount() account {
 	e.t.Helper()
-	email := uniqueEmail()
-	r := e.signup(email, testPassword)
-	expectStatus(e.t, r, http.StatusCreated)
-	var created struct {
-		AccountID string `json:"accountId"`
-	}
-	r.decode(e.t, &created)
-	l := e.login(email, testPassword)
-	expectStatus(e.t, l, http.StatusOK)
-	var tok struct {
-		AccessToken string `json:"accessToken"`
-	}
-	l.decode(e.t, &tok)
-	if created.AccountID == "" || tok.AccessToken == "" {
-		e.t.Fatalf("signup/login returned empty accountId or accessToken")
-	}
-	return account{ID: created.AccountID, Email: email, Token: tok.AccessToken}
+	acc := e.newAccountWithoutSubscription()
+	e.insertSubscription(acc.ID, storedSub{paddleID: "sub_" + acc.ID, status: "active"})
+	return acc
 }
 
 type reasonView struct {

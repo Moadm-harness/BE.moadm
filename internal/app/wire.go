@@ -88,6 +88,7 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 
 		subscription: rest.NewSubscriptionHandler(subsUsecase, log),
 		webhook:      rest.NewPaddleWebhookHandler(subsUsecase, paddle.NewWebhookVerifier(cfg.PaddleWebhookSecret), log),
+		requireAIKit: middleware.RequireEntitlement(subsUsecase, subscription.ProductAIKit, log),
 	}, log)
 	h = middleware.CORS(cfg.CORSAllowedOrigins)(h)
 	h = middleware.SecurityHeaders(h)

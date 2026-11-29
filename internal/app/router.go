@@ -20,11 +20,15 @@ type routes struct {
 
 	subscription *rest.SubscriptionHandler
 	webhook      *rest.PaddleWebhookHandler
+	requireAIKit func(http.Handler) http.Handler
 }
 
 func newRouter(rt routes, log *slog.Logger) http.Handler {
 	jwt := func(h http.HandlerFunc) http.Handler { return rt.requireJWT(h) }
 	secretJWT := func(h http.HandlerFunc) http.Handler { return middleware.NoStore(rt.requireJWT(h)) }
+	paidJWT := func(h http.HandlerFunc) http.Handler { return rt.requireJWT(rt.requireAIKit(h)) }
+	paidSecretJWT := func(h http.HandlerFunc) http.Handler { return middleware.NoStore(rt.requireJWT(rt.requireAIKit(h))) }
+	paidKey := func(h http.HandlerFunc) http.Handler { return middleware.NoStore(rt.requireKey(rt.requireAIKit(h))) }
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz)
@@ -32,16 +36,16 @@ func newRouter(rt routes, log *slog.Logger) http.Handler {
 	mux.Handle("POST /v1/auth/login", middleware.NoStore(http.HandlerFunc(rt.auth.Login)))
 	mux.Handle("GET /v1/survey", jwt(rt.survey.Get))
 	mux.Handle("POST /v1/kits/preview", jwt(rt.survey.Preview))
-	mux.Handle("POST /v1/kits", jwt(rt.kits.Create))
+	mux.Handle("POST /v1/kits", paidJWT(rt.kits.Create))
 	mux.Handle("GET /v1/kits", jwt(rt.kits.List))
 	mux.Handle("GET /v1/kits/{kitId}", jwt(rt.kits.Get))
-	mux.Handle("PUT /v1/kits/{kitId}", jwt(rt.kits.Update))
+	mux.Handle("PUT /v1/kits/{kitId}", paidJWT(rt.kits.Update))
 	mux.Handle("DELETE /v1/kits/{kitId}", jwt(rt.kits.Delete))
-	mux.Handle("POST /v1/kits/{kitId}/connection", secretJWT(rt.connection.Connect))
+	mux.Handle("POST /v1/kits/{kitId}/connection", paidSecretJWT(rt.connection.Connect))
 	mux.Handle("GET /v1/account/key", secretJWT(rt.connection.KeyStatus))
 	mux.Handle("POST /v1/account/key", secretJWT(rt.connection.RotateKey))
 	mux.Handle("DELETE /v1/account/key", jwt(rt.connection.RevokeKey))
-	mux.Handle("GET /v1/remote/kits/{kitId}", middleware.NoStore(rt.requireKey(http.HandlerFunc(rt.remote.Get))))
+	mux.Handle("GET /v1/remote/kits/{kitId}", paidKey(rt.remote.Get))
 	mux.HandleFunc("GET /v1/plans", rt.subscription.Plans)
 	mux.Handle("GET /v1/subscription", jwt(rt.subscription.Get))
 	mux.Handle("PATCH /v1/subscription", jwt(rt.subscription.ChangeInterval))
