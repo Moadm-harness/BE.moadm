@@ -8,5 +8,6 @@ var (
 	ErrAlreadyPurchased = errors.New("preset already purchased")
 	ErrPresetChanged    = errors.New("preset changed while it was being bought")
 	ErrPaymentFailed    = errors.New("payment transaction could not be created")
+	ErrPaymentDisabled  = errors.New("payments are turned off on this server")
 	ErrActiveExists     = errors.New("buyer already has a pending or paid purchase of the preset")
 )

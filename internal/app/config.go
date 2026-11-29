@@ -107,6 +107,12 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 	return cfg, nil
 }
 
+// MarketplacePaymentEnabled reports whether paid purchases and the Paddle webhook are served.
+// Without both the Paddle API key and the webhook secret they answer 503 PAYMENT_DISABLED.
+func (c Config) MarketplacePaymentEnabled() bool {
+	return c.PaddleAPIKey != "" && c.PaddleWebhookSecret != ""
+}
+
 // DBPath returns MOADM_DB_PATH from lookup, or the default path when it is empty.
 func DBPath(lookup func(string) (string, bool)) string {
 	if v, _ := lookup(envDBPath); strings.TrimSpace(v) != "" {

@@ -76,9 +76,6 @@ func newStack(t *testing.T) *stack {
 		KeyEncryptionSecret: strings.Repeat("k", 40),
 		PublicBaseURL:       "http://kit.test",
 		StorageDir:          t.TempDir(),
-		PaddleAPIKey:        paddleKey,
-		PaddleEnv:           app.PaddleEnvSandbox,
-		PaddleWebhookSecret: strings.Repeat("w", 40),
 	}
 	h := app.NewHandler(cfg, db, app.Options{Survey: survey, BcryptCost: bcrypt.MinCost, Logger: logger, MCP: mcpHandler})
 	ts := httptest.NewServer(h)

@@ -99,3 +99,26 @@ func TestLoadConfig_MarketplaceRejected(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadConfig_MarketplacePaymentEnabled(t *testing.T) {
+	cases := map[string]struct {
+		env  map[string]string
+		want bool
+	}{
+		"no_paddle_values":    {validEnv(), false},
+		"all_paddle_values":   {marketplaceEnv(nil), true},
+		"api_key_only":        {marketplaceEnv(map[string]string{"MOADM_PADDLE_WEBHOOK_SECRET": ""}), false},
+		"webhook_secret_only": {marketplaceEnv(map[string]string{"MOADM_PADDLE_API_KEY": ""}), false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := app.LoadConfig(lookupFrom(tc.env))
+			if err != nil {
+				t.Fatalf("LoadConfig error = %v", err)
+			}
+			if got := cfg.MarketplacePaymentEnabled(); got != tc.want {
+				t.Errorf("MarketplacePaymentEnabled = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

@@ -73,6 +73,7 @@ var errorTable = []struct {
 	{purchase.ErrOwnPreset, errorSpec{http.StatusForbidden, "OWN_PRESET", "자신의 프리셋은 구매할 수 없습니다."}},
 	{purchase.ErrAlreadyPurchased, errorSpec{http.StatusConflict, "ALREADY_PURCHASED", "이미 구매한 프리셋입니다."}},
 	{purchase.ErrPresetChanged, errorSpec{http.StatusConflict, "PRESET_CHANGED", "구매하는 중에 프리셋 정보가 바뀌었습니다. 다시 확인하고 구매하십시오."}},
+	{purchase.ErrPaymentDisabled, errorSpec{http.StatusServiceUnavailable, "PAYMENT_DISABLED", "이 서버에서는 결제 기능을 쓸 수 없습니다."}},
 	{purchase.ErrPaymentFailed, errorSpec{http.StatusBadGateway, "PAYMENT_ERROR", "결제를 시작하지 못했습니다. 잠시 후에 다시 시도하십시오."}},
 	{ErrWebhookTooLarge, errorSpec{http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "요청 본문이 1MB보다 큽니다."}},
 	{ErrRouteNotFound, errorSpec{http.StatusNotFound, "NOT_FOUND", "요청한 경로가 없습니다."}},
@@ -90,6 +91,11 @@ func lookupError(err error) (errorSpec, bool) {
 		}
 	}
 	return internalError, false
+}
+
+// Why: a feature turned off by settings stays off, so a Retry-After would only make clients wait for nothing.
+func settingDisabled(err error) bool {
+	return errors.Is(err, ErrSaaSInfoDisabled) || errors.Is(err, purchase.ErrPaymentDisabled)
 }
 
 func retryAfter(err error) string {

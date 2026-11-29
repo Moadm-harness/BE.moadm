@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/Moadm-harness/BE.moadm/internal/domain/purchase"
 	"github.com/Moadm-harness/BE.moadm/internal/rest"
 	"github.com/Moadm-harness/BE.moadm/internal/rest/httpx"
 	"github.com/Moadm-harness/BE.moadm/internal/rest/middleware"
@@ -78,7 +79,7 @@ func newRouter(rt routes, log *slog.Logger) (http.Handler, func(*http.Request) i
 	mux.Handle("POST /v1/admin/preset-versions/{versionId}/reject", admin(rt.reviews.Reject))
 	mux.Handle("POST /v1/presets/{presetId}/purchases", jwt(rt.purchases.Create))
 	mux.Handle("GET /v1/account/purchases", jwt(rt.purchases.ListMine))
-	mux.HandleFunc(patternPaddleWebhook, rt.webhooks.Paddle)
+	mux.Handle(patternPaddleWebhook, webhookRoute(rt.webhooks, log))
 
 	limits := map[string]int64{
 		patternCreatePreset:  rt.submitLimit,
@@ -97,6 +98,16 @@ func newRouter(rt routes, log *slog.Logger) (http.Handler, func(*http.Request) i
 
 func healthz(w http.ResponseWriter, _ *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// Why: with payments off the body is never read, so no webhook signature is ever checked with an empty secret.
+func webhookRoute(h *rest.WebhookHandler, log *slog.Logger) http.Handler {
+	if h == nil {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			httpx.RespondError(w, r, log, purchase.ErrPaymentDisabled)
+		})
+	}
+	return http.HandlerFunc(h.Paddle)
 }
 
 // Why: a declared oversized body is rejected before auth so it never triggers a Paddle call.

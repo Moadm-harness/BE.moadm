@@ -14,7 +14,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey"
-	"github.com/Moadm-harness/BE.moadm/internal/paddle"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/filestore"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/gitfetch"
@@ -77,14 +76,7 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 		panic(fmt.Sprintf("app: %v", err))
 	}
 
-	verifier, err := paddle.NewWebhookVerifier(cfg.PaddleWebhookSecret, opts.Clock)
-	if err != nil {
-		panic(fmt.Sprintf("app: %v", err))
-	}
-	payment := opts.Payment
-	if payment == nil {
-		payment = &paddle.Payment{Client: paddle.NewClient(paddle.Config{APIKey: cfg.PaddleAPIKey, BaseURL: cfg.PaddleAPIBaseURL()}), WebhookVerifier: verifier}
-	}
+	payment, paymentOn := paymentFor(cfg, opts)
 	files := opts.FileStore
 	if files == nil {
 		store, err := filestore.Open(cfg.StorageDir)
@@ -102,6 +94,10 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 	connUsecase := usecase.NewConnectionUsecase(kits, repository.NewAccountKeyRepository(db), opts.Survey, keyCipher, opts.Clock, opts.Rand)
 	gate := usecase.ArchiveGate{Limiter: opts.ArchiveLimiter, Wait: opts.ArchiveWaitTimeout}
 	presetUsecase := usecase.NewPresetUsecase(presets, files, opts.RepoFetcher, gate, opts.MaxFileBytes, opts.Clock, opts.Rand)
+	var webhooks *rest.WebhookHandler
+	if paymentOn {
+		webhooks = rest.NewWebhookHandler(usecase.NewPaymentWebhookUsecase(purchases, payment, opts.Clock), log)
+	}
 
 	h, limitFor := newRouter(routes{
 		auth:         rest.NewAuthHandler(authUsecase, log),
@@ -112,7 +108,7 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 		presets:      rest.NewPresetHandler(presetUsecase, usecase.NewPresetDownloadUsecase(presets, purchases, accounts, files), log),
 		reviews:      rest.NewPresetReviewHandler(usecase.NewPresetReviewUsecase(presets, files, opts.Clock), log),
 		purchases:    rest.NewPurchaseHandler(usecase.NewPurchaseUsecase(presets, purchases, payment, opts.Clock, opts.Rand), log),
-		webhooks:     rest.NewWebhookHandler(usecase.NewPaymentWebhookUsecase(purchases, payment, opts.Clock), log),
+		webhooks:     webhooks,
 		requireJWT:   middleware.RequireJWT(authUsecase, log),
 		requireKey:   middleware.RequireAccountKey(connUsecase, log),
 		requireAdmin: middleware.RequireAdmin(authUsecase, log),

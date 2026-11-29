@@ -74,7 +74,10 @@ func (u *PurchaseUsecase) attempt(ctx context.Context, id, buyerID, presetID str
 		p.Status, p.PaidAt = purchase.StatusPaid, now
 	} else {
 		txn, err := u.payment.CreateTransaction(ctx, purchase.PaymentRequest{PurchaseID: id, Title: pr.Title, AmountKrw: pr.PriceKrw})
-		if err != nil {
+		switch {
+		case errors.Is(err, purchase.ErrPaymentDisabled):
+			return purchase.Purchase{}, false, err
+		case err != nil:
 			return purchase.Purchase{}, false, fmt.Errorf("%w: %w", purchase.ErrPaymentFailed, err)
 		}
 		p.Status, p.TransactionID = purchase.StatusPending, txn
