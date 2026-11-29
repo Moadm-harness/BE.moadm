@@ -61,8 +61,8 @@ func (s *session) ListS3Buckets(ctx context.Context, req cloud.PageReq) ([]cloud
 	})
 }
 
-// GetS3Bucket finds the bucket by exact name among the buckets of this region, so a bucket in another
-// region is reported as not found.
+// GetS3Bucket finds the bucket by exact name among the buckets of this region. A bucket that is in
+// another region is reported as not found.
 func (s *session) GetS3Bucket(ctx context.Context, name string) (cloud.S3Bucket, error) {
 	var token string
 	for range maxPagesPerCall {
