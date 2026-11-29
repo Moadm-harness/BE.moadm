@@ -42,7 +42,7 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 		return strings.TrimSpace(v)
 	}
 
-	cfg := Config{Port: defaultPort, DBPath: defaultDBPath}
+	cfg := Config{Port: defaultPort, DBPath: DBPath(lookup)}
 	if raw := get(envPort); raw != "" {
 		port, err := strconv.Atoi(raw)
 		if err != nil || port < 1 || port > 65535 {
@@ -50,9 +50,6 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 		} else {
 			cfg.Port = port
 		}
-	}
-	if raw := get(envDBPath); raw != "" {
-		cfg.DBPath = raw
 	}
 
 	cfg.JWTSecret = get(envJWTKeyName)
@@ -87,6 +84,14 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 		return Config{}, fmt.Errorf("invalid configuration: %w", err)
 	}
 	return cfg, nil
+}
+
+// DBPath returns MOADM_DB_PATH from lookup, or the default path when it is empty.
+func DBPath(lookup func(string) (string, bool)) string {
+	if v, _ := lookup(envDBPath); strings.TrimSpace(v) != "" {
+		return strings.TrimSpace(v)
+	}
+	return defaultDBPath
 }
 
 // PlainHTTPOutsideLocalhost reports whether the public URL sends keys over plain HTTP to a remote host.
