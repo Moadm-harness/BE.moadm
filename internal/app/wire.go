@@ -3,6 +3,7 @@ package app
 import (
 	"crypto/rand"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -13,9 +14,11 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/Moadm-harness/BE.moadm/internal/domain/subscription"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/hash"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/token"
 	"github.com/Moadm-harness/BE.moadm/internal/repository"
 	"github.com/Moadm-harness/BE.moadm/internal/rest"
@@ -56,10 +59,23 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 	if err != nil {
 		panic(fmt.Sprintf("app: %v", err))
 	}
+	if err := checkPaddleSettings(cfg); err != nil {
+		panic(fmt.Sprintf("app: %v", err))
+	}
+	gateway := opts.PaddleGateway
+	if gateway == nil {
+		g, err := paddle.NewGateway(cfg.PaddleAPIKey, cfg.PaddleAPIBaseURL)
+		if err != nil {
+			panic(fmt.Sprintf("app: %v", err))
+		}
+		gateway = g
+	}
 
 	kits := repository.NewKitRepository(db)
 	authUsecase := usecase.NewAuthUsecase(repository.NewAccountRepository(db), hasher, token.NewJWT(cfg.JWTSecret), opts.Clock, opts.Rand)
 	connUsecase := usecase.NewConnectionUsecase(kits, repository.NewAccountKeyRepository(db), opts.Survey, keyCipher, opts.Clock, opts.Rand)
+	catalog := subscription.NewCatalog(cfg.PaddlePriceIDMonthly, cfg.PaddlePriceIDYearly)
+	subsUsecase := usecase.NewSubscriptionUsecase(repository.NewSubscriptionRepository(db), gateway, catalog, opts.Clock, opts.Rand)
 
 	h := newRouter(routes{
 		auth:       rest.NewAuthHandler(authUsecase, log),
@@ -69,6 +85,9 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 		remote:     rest.NewRemoteHandler(connUsecase, log),
 		requireJWT: middleware.RequireJWT(authUsecase, log),
 		requireKey: middleware.RequireAccountKey(connUsecase, log),
+
+		subscription: rest.NewSubscriptionHandler(subsUsecase, log),
+		webhook:      rest.NewPaddleWebhookHandler(subsUsecase, paddle.NewWebhookVerifier(cfg.PaddleWebhookSecret), log),
 	}, log)
 	h = middleware.CORS(cfg.CORSAllowedOrigins)(h)
 	h = middleware.SecurityHeaders(h)
@@ -107,4 +126,19 @@ func (o Options) withDefaults() Options {
 		o.MigrationsFS = EmbeddedMigrations()
 	}
 	return o
+}
+
+// Why: the SDK accepts an empty webhook secret, and anyone can sign with it, so a Config that skipped LoadConfig is refused too.
+func checkPaddleSettings(cfg Config) error {
+	switch {
+	case cfg.PaddleWebhookSecret == "":
+		return errors.New("PaddleWebhookSecret is required")
+	case cfg.PaddlePriceIDMonthly == "":
+		return errors.New("PaddlePriceIDMonthly is required")
+	case cfg.PaddlePriceIDYearly == "":
+		return errors.New("PaddlePriceIDYearly is required")
+	case cfg.PaddlePriceIDMonthly == cfg.PaddlePriceIDYearly:
+		return errors.New("PaddlePriceIDYearly must differ from PaddlePriceIDMonthly")
+	}
+	return nil
 }

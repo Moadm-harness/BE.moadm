@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/Moadm-harness/BE.moadm/internal/domain/kit"
+	"github.com/Moadm-harness/BE.moadm/internal/domain/subscription"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/token"
@@ -153,6 +154,47 @@ type remoteFragmentResponse struct {
 	Instruction string `json:"instruction"`
 }
 
+type plansResponse struct {
+	Plans []planResponse `json:"plans"`
+}
+
+type planResponse struct {
+	Code     string          `json:"code"`
+	Name     string          `json:"name"`
+	Products []string        `json:"products"`
+	Prices   []priceResponse `json:"prices"`
+}
+
+type priceResponse struct {
+	Interval      string `json:"interval"`
+	PaddlePriceID string `json:"paddlePriceId"`
+}
+
+type intervalRequest struct {
+	Interval *string `json:"interval"`
+}
+
+type subscriptionEnvelope struct {
+	Subscription *subscriptionResponse `json:"subscription"`
+}
+
+type subscriptionResponse struct {
+	Status           string                   `json:"status"`
+	PlanCode         string                   `json:"planCode"`
+	Interval         string                   `json:"interval"`
+	CurrentPeriodEnd *string                  `json:"currentPeriodEnd"`
+	ScheduledChange  *scheduledChangeResponse `json:"scheduledChange"`
+}
+
+type scheduledChangeResponse struct {
+	Action      string `json:"action"`
+	EffectiveAt string `json:"effectiveAt"`
+}
+
+type entitlementsResponse struct {
+	Products []string `json:"products"`
+}
+
 func answersFrom(raw map[string][]string) (survey.Answers, error) {
 	if raw == nil {
 		return nil, httpx.ErrInvalidRequest
@@ -254,4 +296,31 @@ func toRemoteResponse(m usecase.Manifest) remoteResponse {
 		})
 	}
 	return out
+}
+
+func toPlansResponse(plans []subscription.Plan) plansResponse {
+	out := plansResponse{Plans: make([]planResponse, 0, len(plans))}
+	for _, p := range plans {
+		pr := planResponse{Code: p.Code, Name: p.Name, Products: append([]string{}, p.Products...), Prices: make([]priceResponse, 0, len(p.Prices))}
+		for _, price := range p.Prices {
+			pr.Prices = append(pr.Prices, priceResponse{Interval: string(price.Interval), PaddlePriceID: price.PaddlePriceID})
+		}
+		out.Plans = append(out.Plans, pr)
+	}
+	return out
+}
+
+func toSubscriptionEnvelope(s *subscription.Subscription) subscriptionEnvelope {
+	if s == nil {
+		return subscriptionEnvelope{}
+	}
+	out := &subscriptionResponse{Status: string(s.Status), PlanCode: s.PlanCode, Interval: string(s.Interval)}
+	if s.CurrentPeriodEnd != nil {
+		end := clock.Format(*s.CurrentPeriodEnd)
+		out.CurrentPeriodEnd = &end
+	}
+	if c := s.ScheduledChange; c != nil {
+		out.ScheduledChange = &scheduledChangeResponse{Action: c.Action, EffectiveAt: clock.Format(c.EffectiveAt)}
+	}
+	return subscriptionEnvelope{Subscription: out}
 }

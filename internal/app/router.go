@@ -17,6 +17,9 @@ type routes struct {
 	remote     *rest.RemoteHandler
 	requireJWT func(http.Handler) http.Handler
 	requireKey func(http.Handler) http.Handler
+
+	subscription *rest.SubscriptionHandler
+	webhook      *rest.PaddleWebhookHandler
 }
 
 func newRouter(rt routes, log *slog.Logger) http.Handler {
@@ -39,6 +42,13 @@ func newRouter(rt routes, log *slog.Logger) http.Handler {
 	mux.Handle("POST /v1/account/key", secretJWT(rt.connection.RotateKey))
 	mux.Handle("DELETE /v1/account/key", jwt(rt.connection.RevokeKey))
 	mux.Handle("GET /v1/remote/kits/{kitId}", middleware.NoStore(rt.requireKey(http.HandlerFunc(rt.remote.Get))))
+	mux.HandleFunc("GET /v1/plans", rt.subscription.Plans)
+	mux.Handle("GET /v1/subscription", jwt(rt.subscription.Get))
+	mux.Handle("PATCH /v1/subscription", jwt(rt.subscription.ChangeInterval))
+	mux.Handle("POST /v1/subscription/cancellation", jwt(rt.subscription.ScheduleCancellation))
+	mux.Handle("DELETE /v1/subscription/cancellation", jwt(rt.subscription.RemoveCancellation))
+	mux.Handle("GET /v1/entitlements", jwt(rt.subscription.Entitlements))
+	mux.HandleFunc("POST /v1/webhooks/paddle", rt.webhook.Receive)
 	return jsonFallback(mux, log)
 }
 

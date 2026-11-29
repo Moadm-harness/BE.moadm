@@ -6,6 +6,7 @@ import (
 
 	"github.com/Moadm-harness/BE.moadm/internal/domain/account"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/kit"
+	"github.com/Moadm-harness/BE.moadm/internal/domain/subscription"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey"
 	"github.com/Moadm-harness/BE.moadm/internal/usecase"
 )
@@ -46,6 +47,16 @@ var errorTable = []struct {
 	{ErrRouteNotFound, errorSpec{http.StatusNotFound, "NOT_FOUND", "요청한 경로가 없습니다."}},
 	{ErrMethodNotAllowed, errorSpec{http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "이 경로에서 쓸 수 없는 메서드입니다."}},
 	{usecase.ErrServiceBusy, errorSpec{http.StatusServiceUnavailable, "SERVICE_BUSY", "요청이 많습니다. 잠시 후에 다시 시도하십시오."}},
+	{subscription.ErrInvalidInterval, errorSpec{http.StatusBadRequest, "INVALID_INTERVAL", "결제 주기는 month 또는 year여야 합니다."}},
+	{usecase.ErrInvalidPayload, errorSpec{http.StatusBadRequest, "INVALID_PAYLOAD", "webhook 본문이 올바르지 않습니다."}},
+	{usecase.ErrInvalidSignature, errorSpec{http.StatusUnauthorized, "INVALID_SIGNATURE", "webhook 서명이 올바르지 않습니다."}},
+	{usecase.ErrSubscriptionRequired, errorSpec{http.StatusForbidden, "SUBSCRIPTION_REQUIRED", "구독이 필요합니다."}},
+	{subscription.ErrNotFound, errorSpec{http.StatusNotFound, "SUBSCRIPTION_NOT_FOUND", "유효한 구독이 없습니다."}},
+	{subscription.ErrCancellationAlreadyScheduled, errorSpec{http.StatusConflict, "CANCELLATION_ALREADY_SCHEDULED", "구독 취소가 이미 예약되어 있습니다."}},
+	{subscription.ErrNoScheduledCancellation, errorSpec{http.StatusConflict, "NO_SCHEDULED_CANCELLATION", "예약된 구독 취소가 없습니다."}},
+	{subscription.ErrSameInterval, errorSpec{http.StatusConflict, "SAME_INTERVAL", "지금과 같은 결제 주기입니다."}},
+	{subscription.ErrNotChangeable, errorSpec{http.StatusConflict, "SUBSCRIPTION_NOT_CHANGEABLE", "예약된 변경이 있거나 결제가 밀린 구독은 결제 주기를 바꿀 수 없습니다."}},
+	{usecase.ErrPaymentProvider, errorSpec{http.StatusBadGateway, "PAYMENT_PROVIDER_ERROR", "결제 서비스 요청이 실패했습니다. 잠시 후에 다시 시도하십시오."}},
 }
 
 func lookupError(err error) (errorSpec, bool) {
