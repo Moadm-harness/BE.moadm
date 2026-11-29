@@ -104,7 +104,3 @@ func lookupError(err error) (errorSpec, bool) {
 func settingDisabled(err error) bool {
 	return errors.Is(err, ErrSaaSInfoDisabled) || errors.Is(err, ErrSubscriptionDisabled) || errors.Is(err, purchase.ErrPaymentDisabled)
 }
-
-func retryAfter(error) string {
-	return retryAfterSeconds
-}

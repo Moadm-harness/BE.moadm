@@ -77,13 +77,13 @@ func parse(name string, rest []string, stdout, stderr io.Writer, lookup func(str
 	fs.SetOutput(stderr)
 	switch name {
 	case "list":
-		if fs.Parse(rest) != nil {
+		if !parseFlags(fs, rest, stderr) {
 			return nil, false
 		}
 		return func(ctx context.Context, d deps) error { return list(ctx, d.subs, stdout) }, true
 	case "backfill":
 		dryRun := fs.Bool("dry-run", false, "check Paddle and the prices without writing")
-		if fs.Parse(rest) != nil {
+		if !parseFlags(fs, rest, stderr) {
 			return nil, false
 		}
 		return func(ctx context.Context, d deps) error { return backfill(ctx, d, lookup, *dryRun, stdout) }, true
@@ -91,6 +91,19 @@ func parse(name string, rest []string, stdout, stderr io.Writer, lookup func(str
 		_, _ = fmt.Fprintf(stderr, "unknown command %q\n%s", name, usage)
 		return nil, false
 	}
+}
+
+// parseFlags rejects a stray word such as `backfill dry-run`: flag stops at the first non-flag argument,
+// so without this check a mistyped dry run would silently write.
+func parseFlags(fs *flag.FlagSet, args []string, stderr io.Writer) bool {
+	if fs.Parse(args) != nil {
+		return false
+	}
+	if fs.NArg() > 0 {
+		_, _ = fmt.Fprintf(stderr, "unexpected argument %q\n%s", fs.Arg(0), usage)
+		return false
+	}
+	return true
 }
 
 func withDeps(lookup func(string) (string, bool), stderr io.Writer, run command) error {

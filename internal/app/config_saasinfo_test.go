@@ -150,3 +150,17 @@ func TestConfig_LogValueHidesSecrets(t *testing.T) {
 		t.Errorf("log %s does not show the Paddle host", out)
 	}
 }
+
+func TestLoadConfig_RemovedAllowedPriceIDsIsReported(t *testing.T) {
+	cfg, err := app.LoadConfig(lookupFrom(paddleEnv(map[string]string{"MOADM_PADDLE_ALLOWED_PRICE_IDS": "pri_old"})))
+	if err != nil {
+		t.Fatalf("LoadConfig error = %v, want nil (the value is ignored)", err)
+	}
+	if len(cfg.IgnoredSettings) != 1 || cfg.IgnoredSettings[0] != "MOADM_PADDLE_ALLOWED_PRICE_IDS" {
+		t.Errorf("IgnoredSettings = %v, want the removed variable", cfg.IgnoredSettings)
+	}
+	clean, err := app.LoadConfig(lookupFrom(paddleEnv(nil)))
+	if err != nil || len(clean.IgnoredSettings) != 0 {
+		t.Errorf("IgnoredSettings = %v (err %v), want none", clean.IgnoredSettings, err)
+	}
+}

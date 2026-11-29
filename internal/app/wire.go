@@ -25,6 +25,7 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/platform/token"
 	"github.com/Moadm-harness/BE.moadm/internal/repository"
 	"github.com/Moadm-harness/BE.moadm/internal/rest"
+	"github.com/Moadm-harness/BE.moadm/internal/rest/httpx"
 	"github.com/Moadm-harness/BE.moadm/internal/rest/mcpapi"
 	"github.com/Moadm-harness/BE.moadm/internal/rest/middleware"
 	"github.com/Moadm-harness/BE.moadm/internal/usecase"
@@ -202,7 +203,14 @@ func (o Options) withDefaults() Options {
 func newSubscription(cfg Config, db *sql.DB, opts Options, paymentOn bool) (*rest.SubscriptionHandler, rest.IgnoredEventHook, func(http.Handler) http.Handler, func(http.Handler) http.Handler) {
 	if !cfg.SubscriptionEnabled() {
 		passThrough := func(next http.Handler) http.Handler { return next }
-		return nil, nil, passThrough, passThrough
+		// Why: /mcp is a paid feature, so without subscription settings it answers 503 even if a caller mounts a handler.
+		log := opts.Logger
+		denySaaSInfo := func(http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				httpx.RespondError(w, r, log, httpx.ErrSaaSInfoDisabled)
+			})
+		}
+		return nil, nil, passThrough, denySaaSInfo
 	}
 	if err := checkPaddleSettings(cfg); err != nil {
 		panic(fmt.Sprintf("app: %v", err))

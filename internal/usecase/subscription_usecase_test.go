@@ -202,7 +202,7 @@ func TestBackfill_OverridesAccountAndUsesPaddleUpdatedAtAsVersion(t *testing.T) 
 	updated := subStart.Add(time.Hour)
 	snap := snapshotOf("sub_1", nil, updated)
 	snap.AccountID = "custom-data-account"
-	subs := &fakeSubscriptions{result: subscription.ResultProcessed}
+	subs := &fakeSubscriptions{result: subscription.ResultProcessed, stored: *validSub(subscription.StatusActive, "")}
 	gw := &fakePaddle{snap: snap}
 
 	got, err := newSubscriptionUsecase(subs, gw).Backfill(context.Background(), "acc-1", "sub_1")
@@ -240,5 +240,17 @@ func TestBackfill_PaddleFailureOrWrongSubscriptionAppliesNothing(t *testing.T) {
 				t.Errorf("ApplyObservation calls = %d, want 0", subs.applied)
 			}
 		})
+	}
+}
+
+func TestBackfill_StoredUnderAnotherAccountIsAnError(t *testing.T) {
+	stored := *validSub(subscription.StatusActive, "")
+	stored.AccountID = "acc-other"
+	subs := &fakeSubscriptions{result: subscription.ResultProcessed, stored: stored}
+	gw := &fakePaddle{snap: snapshotOf("sub_1", nil, subStart.Add(time.Hour))}
+
+	_, err := newSubscriptionUsecase(subs, gw).Backfill(context.Background(), "acc-1", "sub_1")
+	if !errors.Is(err, usecase.ErrSubscriptionOwnedByOther) {
+		t.Fatalf("error = %v, want ErrSubscriptionOwnedByOther", err)
 	}
 }

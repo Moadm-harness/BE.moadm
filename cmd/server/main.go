@@ -40,6 +40,9 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	for _, name := range cfg.IgnoredSettings {
+		logger.Warn("ignored setting; it was removed, set MOADM_PADDLE_PRICE_ID_MONTHLY and MOADM_PADDLE_PRICE_ID_YEARLY instead (they also turn /mcp on)", "name", name)
+	}
 	if cfg.PlainHTTPOutsideLocalhost() {
 		logger.Warn("MOADM_PUBLIC_BASE_URL uses plain http for a non-localhost host; connection commands will send account keys unencrypted")
 	}

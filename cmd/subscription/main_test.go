@@ -238,3 +238,19 @@ func TestCLI_Backfill_NeedsPaddleSettings(t *testing.T) {
 		t.Errorf("Paddle calls = %d, rows = %d, want nothing done without settings", gw.calls, subscriptionRows(t, db))
 	}
 }
+
+// flag stops at the first non-flag word, so `backfill dry-run` must not run as a real backfill.
+func TestCLI_RejectsStrayArguments(t *testing.T) {
+	path, db := newDB(t)
+	link(t, db, accountA, "sub_x")
+	gw := useGateway(t, snapshot("sub_x", "active", monthlyPrice))
+
+	for _, args := range [][]string{{"backfill", "dry-run"}, {"list", "extra"}} {
+		if res := run(t, path, nil, args...); res.code != exitUsage {
+			t.Errorf("%v exit = %d, want %d", args, res.code, exitUsage)
+		}
+	}
+	if gw.calls != 0 || subscriptionRows(t, db) != 0 {
+		t.Errorf("Paddle calls = %d, rows = %d, want nothing done", gw.calls, subscriptionRows(t, db))
+	}
+}

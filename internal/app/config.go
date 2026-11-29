@@ -49,6 +49,9 @@ type Config struct {
 
 	PaddlePriceIDMonthly string
 	PaddlePriceIDYearly  string
+
+	// IgnoredSettings names removed environment variables that are still set, so the server can warn about them.
+	IgnoredSettings []string
 }
 
 // LoadConfig reads and validates configuration through lookup.

@@ -20,6 +20,9 @@ var (
 	ErrSubscriptionRequired = errors.New("subscription required")
 	ErrPaymentProvider      = errors.New("payment provider error")
 	ErrInvalidPayload       = errors.New("invalid webhook payload")
+
+	// ErrSubscriptionOwnedByOther is returned by Backfill when the Paddle subscription is stored under another account.
+	ErrSubscriptionOwnedByOther = errors.New("subscription stored under another account")
 )
 
 func waitError(err error) error {

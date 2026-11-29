@@ -11,9 +11,10 @@ import (
 )
 
 const (
-	envPaddleKeyName = "MOADM_PADDLE_API_KEY"
-	envPaddleEnv     = "MOADM_PADDLE_ENV"
-	envPaddleBaseURL = "MOADM_PADDLE_BASE_URL"
+	envPaddleKeyName          = "MOADM_PADDLE_API_KEY"
+	envPaddleEnv              = "MOADM_PADDLE_ENV"
+	envPaddleBaseURL          = "MOADM_PADDLE_BASE_URL"
+	envRemovedAllowedPriceIDs = "MOADM_PADDLE_ALLOWED_PRICE_IDS"
 
 	PaddleEnvSandbox    = "sandbox"
 	PaddleEnvProduction = "production"
@@ -26,6 +27,10 @@ func loadPaddle(get func(string) string, cfg *Config) []error {
 		cfg.PaddleEnv = PaddleEnvSandbox
 	}
 	cfg.PaddleBaseURL = get(envPaddleBaseURL)
+	// Why: dropping the variable silently would turn /mcp off for a deployment that upgrades without the new price IDs.
+	if get(envRemovedAllowedPriceIDs) != "" {
+		cfg.IgnoredSettings = append(cfg.IgnoredSettings, envRemovedAllowedPriceIDs)
+	}
 	if cfg.PaddleAPIKey == "" {
 		return nil
 	}
