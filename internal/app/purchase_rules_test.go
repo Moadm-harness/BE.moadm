@@ -3,7 +3,6 @@ package app_test
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync/atomic"
@@ -11,7 +10,7 @@ import (
 	"time"
 
 	"github.com/Moadm-harness/BE.moadm/internal/domain/purchase"
-	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle/paddletest"
+	"github.com/Moadm-harness/BE.moadm/internal/paddle/paddletest"
 )
 
 // hookPayment runs before on every CreateTransaction call, so a test can change the preset in the middle of a purchase.
@@ -262,8 +261,7 @@ func TestPurchase_PaymentErrorIsLoggedWithoutSecrets(t *testing.T) {
 }
 
 func TestPurchase_RealPaddleClientWithStub(t *testing.T) {
-	stub := paddletest.NewHandler()
-	ts := httptest.NewServer(stub)
+	stub, ts := paddletest.NewServer(testPaddleAPIKey)
 	defer ts.Close()
 	e := newEnv(t)
 	e.opts.Payment = nil
@@ -275,8 +273,8 @@ func TestPurchase_RealPaddleClientWithStub(t *testing.T) {
 	p := e.publishPreset(seller, admin, 15000, makeZip(t, "paid"))
 
 	pur := e.purchase(buyer, p.PresetID, http.StatusCreated)
-	reqs := stub.Requests()
-	if len(reqs) != 1 || pur.PaddleTransactionID == nil || *pur.PaddleTransactionID != reqs[0].TransactionID {
+	reqs := stub.Transactions()
+	if len(reqs) != 1 || pur.PaddleTransactionID == nil || *pur.PaddleTransactionID != reqs[0].ID {
 		t.Fatalf("purchase = %+v, stub requests = %d", pur, len(reqs))
 	}
 	if reqs[0].Body.Items[0].Price.UnitPrice.Amount != "15000" || reqs[0].Body.CustomData["purchase_id"] != pur.PurchaseID || reqs[0].Authorization != "Bearer "+testPaddleAPIKey {
@@ -295,7 +293,7 @@ func TestPurchase_RealPaddleClientWithStub(t *testing.T) {
 		t.Errorf("status = %q after the approved refund, want refunded", got)
 	}
 
-	stub.FailWith(http.StatusInternalServerError)
+	stub.SetTransactionResponseCode(http.StatusInternalServerError)
 	other := e.newAccount()
 	expectError(t, e.purchaseResponse(other, p.PresetID), http.StatusBadGateway, "PAYMENT_ERROR")
 }

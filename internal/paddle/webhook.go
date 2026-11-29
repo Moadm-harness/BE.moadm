@@ -5,11 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Moadm-harness/BE.moadm/internal/domain/purchase"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
 )
 
 // SignatureHeader is the request header that carries the webhook signature.
@@ -27,16 +29,30 @@ const (
 	adjustmentApproved        = "approved"
 )
 
+// WebhookVerifier checks Paddle webhook signatures with the notification destination's secret key.
+type WebhookVerifier struct {
+	secret []byte
+	clock  clock.Clock
+}
+
+// NewWebhookVerifier returns a WebhookVerifier. The clock decides whether a signature timestamp is too old.
+func NewWebhookVerifier(secret string, c clock.Clock) (*WebhookVerifier, error) {
+	if secret == "" {
+		return nil, errors.New("paddle webhook secret is empty")
+	}
+	return &WebhookVerifier{secret: []byte(secret), clock: c}, nil
+}
+
 // ParseWebhook verifies the Paddle-Signature value against the raw body and maps the event.
 // A bad signature gives purchase.ErrInvalidSignature. A valid signature on a body it cannot use gives an EventIgnored event.
-func (c *Client) ParseWebhook(signature string, rawBody []byte) (purchase.PaymentEvent, error) {
-	if !c.validSignature(signature, rawBody) {
+func (v *WebhookVerifier) ParseWebhook(signature string, rawBody []byte) (purchase.PaymentEvent, error) {
+	if !v.validSignature(signature, rawBody) {
 		return purchase.PaymentEvent{}, purchase.ErrInvalidSignature
 	}
 	return parseEvent(rawBody), nil
 }
 
-func (c *Client) validSignature(header string, body []byte) bool {
+func (v *WebhookVerifier) validSignature(header string, body []byte) bool {
 	ts, sigs, ok := parseSignatureHeader(header)
 	if !ok {
 		return false
@@ -45,11 +61,11 @@ func (c *Client) validSignature(header string, body []byte) bool {
 	if err != nil {
 		return false
 	}
-	age := c.clock.Now().Sub(time.Unix(sec, 0))
+	age := v.clock.Now().Sub(time.Unix(sec, 0))
 	if age > signatureTolerance || age < -signatureTolerance {
 		return false
 	}
-	mac := hmac.New(sha256.New, c.secret)
+	mac := hmac.New(sha256.New, v.secret)
 	mac.Write([]byte(ts + ":"))
 	mac.Write(body)
 	want := mac.Sum(nil)

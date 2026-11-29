@@ -14,11 +14,11 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey"
+	"github.com/Moadm-harness/BE.moadm/internal/paddle"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/filestore"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/gitfetch"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/hash"
-	"github.com/Moadm-harness/BE.moadm/internal/platform/paddle"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/token"
 	"github.com/Moadm-harness/BE.moadm/internal/repository"
 	"github.com/Moadm-harness/BE.moadm/internal/rest"
@@ -77,13 +77,13 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 		panic(fmt.Sprintf("app: %v", err))
 	}
 
-	paddleClient, err := paddle.New(paddle.Config{APIKey: cfg.PaddleAPIKey, WebhookSecret: cfg.PaddleWebhookSecret, APIBase: cfg.PaddleAPIBaseURL()}, opts.Clock)
+	verifier, err := paddle.NewWebhookVerifier(cfg.PaddleWebhookSecret, opts.Clock)
 	if err != nil {
 		panic(fmt.Sprintf("app: %v", err))
 	}
 	payment := opts.Payment
 	if payment == nil {
-		payment = paddleClient
+		payment = &paddle.Payment{Client: paddle.NewClient(paddle.Config{APIKey: cfg.PaddleAPIKey, BaseURL: cfg.PaddleAPIBaseURL()}), WebhookVerifier: verifier}
 	}
 	files := opts.FileStore
 	if files == nil {

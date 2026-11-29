@@ -10,18 +10,13 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
-	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/Moadm-harness/BE.moadm/internal/domain/purchase"
-	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
 )
 
 const (
 	apiVersion          = "1"
-	requestTimeout      = 10 * time.Second
-	maxResponseBytes    = 1 << 20
 	currencyKRW         = "KRW"
 	taxCategory         = "standard"
 	priceNotePrefix     = "Moadm purchase "
@@ -30,49 +25,13 @@ const (
 	maxErrorCodeLen     = 64
 )
 
-// TransactionIDPattern is the format of a Paddle transaction ID.
-var TransactionIDPattern = regexp.MustCompile(`^txn_[a-z\d]{26}$`)
+var (
+	transactionIDPattern = regexp.MustCompile(`^txn_[a-z\d]{26}$`)
+	errorCodePattern     = regexp.MustCompile(`^[a-z0-9_]+$`)
+)
 
-var errorCodePattern = regexp.MustCompile(`^[a-z0-9_]+$`)
-
-// Config is what the Paddle client needs.
-type Config struct {
-	APIKey        string
-	WebhookSecret string
-	APIBase       string
-}
-
-// Client creates Paddle Billing transactions and verifies Paddle webhooks. It uses no Paddle SDK.
-type Client struct {
-	apiKey string
-	secret []byte
-	base   string
-	http   *http.Client
-	clock  clock.Clock
-}
-
-// New validates cfg and returns a Client. The clock decides whether a webhook timestamp is too old.
-func New(cfg Config, c clock.Clock) (*Client, error) {
-	switch {
-	case strings.TrimSpace(cfg.APIKey) == "":
-		return nil, errors.New("paddle API key is empty")
-	case cfg.WebhookSecret == "":
-		return nil, errors.New("paddle webhook secret is empty")
-	}
-	if err := CheckAPIBase(cfg.APIBase); err != nil {
-		return nil, err
-	}
-	return &Client{
-		apiKey: cfg.APIKey,
-		secret: []byte(cfg.WebhookSecret),
-		base:   strings.TrimRight(cfg.APIBase, "/"),
-		http: &http.Client{
-			Timeout:       requestTimeout,
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
-		clock: c,
-	}, nil
-}
+// ValidTransactionID reports whether id has the Paddle transaction id format.
+func ValidTransactionID(id string) bool { return transactionIDPattern.MatchString(id) }
 
 type transactionRequest struct {
 	Items        []transactionItem `json:"items"`
@@ -121,14 +80,14 @@ func (c *Client) CreateTransaction(ctx context.Context, in purchase.PaymentReque
 	if err != nil {
 		return "", fmt.Errorf("encode paddle transaction: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/transactions", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.BaseURL+"/transactions", bytes.NewReader(body))
 	if err != nil {
 		return "", fmt.Errorf("build paddle request: %w", err)
 	}
-	req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	req.Header.Set("Authorization", "Bearer "+c.cfg.APIKey)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Paddle-Version", apiVersion)
-	resp, err := c.http.Do(req)
+	resp, err := c.noRedirectHTTP().Do(req)
 	if err != nil {
 		return "", fmt.Errorf("paddle create transaction: %w", err)
 	}
@@ -148,10 +107,17 @@ func (c *Client) CreateTransaction(ctx context.Context, in purchase.PaymentReque
 	if err := json.Unmarshal(data, &out); err != nil {
 		return "", fmt.Errorf("decode paddle response: %w", err)
 	}
-	if !TransactionIDPattern.MatchString(out.Data.ID) {
+	if !ValidTransactionID(out.Data.ID) {
 		return "", errors.New("paddle response has no valid transaction id")
 	}
 	return out.Data.ID, nil
+}
+
+// Why: a redirect would carry the API key and the purchase to another host, so the 3xx answer itself is the failure.
+func (c *Client) noRedirectHTTP() *http.Client {
+	hc := *c.cfg.HTTPClient
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &hc
 }
 
 // Why: only Paddle's short error code goes into our logs, never the detail text, which can echo request values.
