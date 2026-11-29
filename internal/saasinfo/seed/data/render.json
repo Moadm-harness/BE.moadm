@@ -1,0 +1,145 @@
+{
+  "id": "render",
+  "name": "Render",
+  "category": "paas",
+  "summary": "웹 서비스, 백그라운드 워커, 크론 잡, 관리형 Postgres·Key Value를 한 플랫폼에서 운영하는 PaaS입니다. Git 연동 자동 배포와 render.yaml(Blueprint) 기반 인프라 선언을 지원합니다.",
+  "website": "https://render.com",
+  "pricing_summary": "워크스페이스 플랜(Hobby $0, Pro 월 $25, Scale 월 $499, Enterprise 별도)에 서비스별 컴퓨트 요금이 더해집니다. 웹 서비스는 512MB 인스턴스 월 $7부터, Postgres는 월 $6부터이며 초 단위로 일할 계산합니다. 대역폭은 포함량(Hobby 월 5GB) 초과 시 GB당 $0.15입니다.",
+  "free_tier": "Free 웹 서비스(512MB RAM)는 워크스페이스당 월 750 인스턴스 시간 제공, 15분간 트래픽이 없으면 슬립하고 재기동에 약 1분 소요. Free Postgres(256MB)는 생성 30일 후 만료.",
+  "pricing_as_of": "2026-11-29",
+  "pricing_source_url": "https://render.com/pricing",
+  "korea_region": "없음",
+  "pros": [
+    "GitHub 연동으로 프론트엔드·백엔드를 서버 설정 없이 쉽게 배포",
+    "웹 서비스·프라이빗 서비스·워커·크론·DB를 한 플랫폼에서 일관되게 관리",
+    "render.yaml로 인프라 설정을 저장소에서 버전 관리 가능",
+    "프로덕션 웹·DB 서버의 안정성과 보안이 좋다는 평가"
+  ],
+  "cons": [
+    "무료 웹 서비스가 15분 유휴 후 슬립해 콜드 스타트가 느림",
+    "2026년 요금 개편으로 Pro 포함 대역폭이 크게 줄고 일부 사용자 요금 인상",
+    "앱이 커지면 다른 PaaS·VPS 대비 비용 부담이 커짐",
+    "무료 플랜은 SMTP 아웃바운드 차단 등 제약이 많음",
+    "장애 시 지원 응답이 늦다는 불만"
+  ],
+  "features": [
+    "웹 서비스, 프라이빗 서비스, 백그라운드 워커, 크론 잡",
+    "관리형 Postgres(PITR·커넥션 풀링)와 Redis 호환 Key Value",
+    "Blueprint(render.yaml) 기반 인프라 코드화",
+    "자동 TLS, 커스텀 도메인, 프라이빗 네트워킹, 엣지 캐싱",
+    "수평 자동 확장과 프리뷰 환경",
+    "오리건·오하이오·버지니아·프랑크푸르트·싱가포르 리전(한국 리전 없음)"
+  ],
+  "reviews": [
+    {
+      "source_type": "community_global",
+      "source_name": "Reddit r/Backend",
+      "url": "https://www.reddit.com/r/Backend/comments/1wmo7w0/how_do_you_handle_renders_freetier_backend_cold",
+      "title": "How do you handle Render's free-tier backend cold starts / spin-down issue?",
+      "excerpt": "Render 무료 티어 백엔드가 유휴 후 슬립해 첫 방문 시 기동이 오래 걸려 사용자 경험이 나쁘다는 고민 글. 댓글은 GitHub Actions나 UptimeRobot으로 5~10분마다 핑을 보내 깨워 두는 방법을 권함.",
+      "sentiment": "negative",
+      "topics": ["free-tier", "cold-start", "performance"],
+      "published_at": "2026-09-21",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Reddit r/Backend",
+      "url": "https://www.reddit.com/r/Backend/comments/1vblibj/aws_vs_render_for_a_solo_founder",
+      "title": "AWS vs Render for a solo founder",
+      "excerpt": "Django 백엔드를 Render에서 운영하며 전반적으로 만족하지만 앱이 커질수록 비용이 부담이라 AWS 크레딧을 고민하는 1인 창업자 글. 댓글은 크레딧 종료 후 RDS·로그·전송 비용까지 계산해 보고 잘 되고 있으면 옮기지 말라고 조언함.",
+      "sentiment": "mixed",
+      "topics": ["pricing", "migration", "vendor-lock-in"],
+      "published_at": "2026-07-31",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Reddit r/rails",
+      "url": "https://www.reddit.com/r/rails/comments/1qf8gaj/render_does_not_allow_smtp_in_free_tier",
+      "title": "Render does not allow SMTP in free tier",
+      "excerpt": "Rails 앱에 이메일 인증을 넣자 오류가 계속 났는데 원인이 Render 무료 티어의 SMTP 아웃바운드 차단이었다는 글. 댓글은 어차피 프로덕션에서는 HTTP API 기반 메일 서비스를 쓰라고 권함.",
+      "sentiment": "negative",
+      "topics": ["free-tier", "networking", "docs"],
+      "published_at": "2026-01-17",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Reddit r/nextjs",
+      "url": "https://www.reddit.com/r/nextjs/comments/1vzq4d7/vercel_or_render_for_website",
+      "title": "Vercel or Render for website",
+      "excerpt": "온라인 스토어를 Vercel과 Render로 나눌지 Render 하나로 할지 묻는 글. 단순한 스토어면 Render 풀스택이 관리가 쉽고, 서버 액션의 교차 공급자 지연을 피하려고 Render로 풀스택 Next.js를 운영한다는 경험담이 달림.",
+      "sentiment": "positive",
+      "topics": ["deployment", "latency", "pricing"],
+      "published_at": "2026-08-27",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Hacker News",
+      "url": "https://news.ycombinator.com/item?id=47882707",
+      "title": "Render.com Raises Prices",
+      "excerpt": "Render 요금 개편 스레드. 기존 Organization 플랜에서 Pro로 강제 전환되어 청구액이 40~75% 오른다는 사용자들이 Pro 대역폭 한도가 지나치게 낮다고 비판함. Render는 유료 고객 75%는 비용이 같거나 줄어든다고 밝힘.",
+      "sentiment": "negative",
+      "topics": ["pricing", "billing", "egress"],
+      "published_at": "2026-04-23",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Hacker News",
+      "url": "https://news.ycombinator.com/item?id=48235993",
+      "title": "Tell HN: Render.com cuts included bandwidth on Pro plan, from 1 TB to 25GB",
+      "excerpt": "Render Pro 플랜 포함 트래픽이 1TB에서 25GB로 줄고 초과분은 GB당 $0.15로 과금된다는 공유 글. 인디 개발자에게 큰 가격 인상이며 유료 플랜인데 취미 수준 한도라고 비판함.",
+      "sentiment": "negative",
+      "topics": ["pricing", "egress"],
+      "published_at": "2026-05-22",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "review_site",
+      "source_name": "G2",
+      "url": "https://www.g2.com/products/render-render/reviews/render-review-12732483",
+      "title": "Non-Existent Support Undermines Easy Setup",
+      "excerpt": "설정이 쉬워 좋아했지만 Render 측 문제로 서버가 4일간 다운되었고 네 번 문의해도 지원팀이 응답하지 않았다는 리뷰(0.5/5). 신뢰성도 기대에 못 미친다고 평가함.",
+      "sentiment": "negative",
+      "topics": ["support", "outage", "reliability"],
+      "published_at": "2026-05-01",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "review_site",
+      "source_name": "G2",
+      "url": "https://www.g2.com/products/render-render/reviews/render-review-13840471",
+      "title": "Render is reliable, secure and robust",
+      "excerpt": "모든 프로덕션 웹 서버와 DB 서버를 Render에서 운영하며 안정성과 보안이 최고 수준이라는 창업자 리뷰(5/5). 다른 개발 호스팅보다 비싸지만 보안과 전체 가치가 더 낫다고 평가함.",
+      "sentiment": "positive",
+      "topics": ["reliability", "security", "pricing"],
+      "published_at": "2026-10-25",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory HM소프트",
+      "url": "https://hm-soft.tistory.com/46",
+      "title": "Render 무료 플랜 + Supabase로 FastAPI 배포 — cold start와 커넥션 풀 (3)",
+      "excerpt": "FastAPI 백엔드를 Render 무료 플랜에 올린 외주 개발 기록. 15분 뒤 잠드는 콜드 스타트를 14분 주기 자가 핑으로 막고, render.yaml로 리전·비밀값을 선언해 관리한 방법을 정리함. 무료라는 말 뒤에 제약이 숨어 있다고 평가.",
+      "sentiment": "mixed",
+      "topics": ["free-tier", "cold-start", "deployment"],
+      "published_at": "2026-06-13",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory namerong",
+      "url": "https://namerong.tistory.com/165",
+      "title": "배포하면서 만난 문제들: Vercel, Render, Supabase, 도메인 연결",
+      "excerpt": "첫 외주 웹사이트의 프론트는 Vercel, Spring Boot 백엔드는 Render에 배포한 후기. 상시 서버가 필요한 백엔드는 Render가 맞았지만 환경 변수·CORS·도메인·DNS까지 연결해야 해서 배포가 단순하지 않았다고 정리함.",
+      "sentiment": "mixed",
+      "topics": ["deployment", "networking", "dx"],
+      "published_at": "2026-06-20",
+      "verified_at": "2026-11-29"
+    }
+  ]
+}

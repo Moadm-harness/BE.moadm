@@ -1,0 +1,145 @@
+{
+  "id": "supabase",
+  "name": "Supabase",
+  "category": "baas",
+  "summary": "관리형 PostgreSQL을 중심으로 인증·스토리지·자동 생성 API·Realtime·Edge Functions를 한 프로젝트에서 제공하는 오픈소스 BaaS입니다. Firebase 대안으로 많이 쓰이며 서울 리전(ap-northeast-2)을 선택할 수 있습니다.",
+  "website": "https://supabase.com",
+  "pricing_summary": "Pro는 월 $25부터이며 첫 프로젝트 컴퓨트가 포함되고 추가 프로젝트는 월 $10부터입니다. 포함량을 넘는 MAU·디스크·egress·스토리지는 사용량만큼 과금하고, Pro는 기본으로 지출 한도(Spend Cap)가 켜져 있습니다. Team은 월 $599부터, Enterprise는 별도 계약입니다.",
+  "free_tier": "Free 플랜: 활성 프로젝트 2개, DB 500MB, 공유 CPU·500MB RAM, MAU 5만, egress 5GB, 파일 스토리지 1GB, 커뮤니티 지원. 1주일 동안 활동이 없으면 프로젝트가 일시 중지됩니다.",
+  "pricing_as_of": "2026-11-29",
+  "pricing_source_url": "https://supabase.com/pricing",
+  "korea_region": "있음 (ap-northeast-2 서울)",
+  "pros": [
+    "Postgres·인증·스토리지·API·Realtime을 한 플랫폼에서 제공해 백엔드 개발 시간이 크게 줄어듦",
+    "익숙한 SQL과 Row Level Security로 데이터 가까이에서 접근 제어 가능",
+    "문서와 SDK가 쉬워 MVP를 빠르게 출시할 수 있음",
+    "무료 플랜과 Pro 월 $25로 소규모 서비스 운영 비용이 낮음",
+    "MCP 지원 등 AI 도구 연동이 쉬움"
+  ],
+  "cons": [
+    "사용자가 늘면 사용량 기반 비용과 프로젝트별 컴퓨트 비용을 예측하기 어려움",
+    "RLS·Auth 트리거에 비즈니스 로직이 묶여 이전이 어렵고 종속 우려가 있음",
+    "RLS와 권한 설정이 헷갈리고 잘못 설정하면 데이터가 노출될 수 있음",
+    "무료 플랜은 계정당 활성 프로젝트 2개 제한과 1주 비활성 시 일시 중지가 있음"
+  ],
+  "features": [
+    "관리형 PostgreSQL과 자동 생성 API",
+    "이메일·매직 링크·소셜 로그인 인증(Supabase Auth)",
+    "Row Level Security 기반 접근 제어",
+    "파일 스토리지(프라이빗 버킷)와 Realtime 구독",
+    "Edge Functions·Cron·Queues와 로컬 개발 환경",
+    "서울(ap-northeast-2) 포함 다수 리전 선택 가능(생성 후 변경 불가)"
+  ],
+  "reviews": [
+    {
+      "source_type": "community_global",
+      "source_name": "Reddit r/iOSProgramming",
+      "url": "https://www.reddit.com/r/iOSProgramming/comments/1y5xocw/anyone_use_supabase_as_a_backend_how_did_it_go",
+      "title": "Anyone use Supabase as a backend? How did it go?",
+      "excerpt": "Supabase를 백엔드로 써 본 경험을 묻는 글. 하루 10~20건 예약을 처리하는 사이트를 무료 플랜으로 운영 중이라는 답과, 2023년부터 월 $23 플랜으로 문제없이 쓰며 쉬운 문서와 AI 연동이 좋다는 답이 많은 추천을 받음.",
+      "sentiment": "positive",
+      "topics": ["free-tier", "docs", "ai"],
+      "published_at": "2026-11-26",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Reddit r/startups",
+      "url": "https://www.reddit.com/r/startups/comments/1w9w9dw/literally_no_reason_to_use_supabase_in_2026_i",
+      "title": "Literally no reason to use Supabase in 2026. I will not promote.",
+      "excerpt": "상용 프로젝트를 Supabase로 다시 작성했다가 후회했다는 시니어 개발자 글. RLS와 Edge Functions에 핵심 로직을 두는 구조와 auth.users 트리거의 모호한 500 오류를 비판함. 댓글은 저렴하고 인증이 잘 동작하며 RLS가 테넌트 격리에 도움이 된다고 반박함.",
+      "sentiment": "mixed",
+      "topics": ["dx", "security", "serverless"],
+      "published_at": "2026-09-07",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Reddit r/SaasDevelopers",
+      "url": "https://www.reddit.com/r/SaasDevelopers/comments/1uq4elh/why_are_so_many_people_moving_away_from_supabase",
+      "title": "Why are so many people moving away from Supabase for production?",
+      "excerpt": "MVP 단계에서는 편하지만 실제 사용자가 생기면 Postgres만 쓰게 되고 다음 달 청구액을 예측하기 어렵다는 글. 댓글은 비용이 빠르게 오르고 설정 대부분을 다른 곳으로 옮기기 어려운 종속 구조를 지적함.",
+      "sentiment": "negative",
+      "topics": ["pricing", "vendor-lock-in", "database"],
+      "published_at": "2026-07-07",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Hacker News",
+      "url": "https://news.ycombinator.com/item?id=44502318",
+      "title": "Supabase MCP can leak your entire SQL database",
+      "excerpt": "프롬프트 인젝션으로 Supabase MCP가 DB 전체를 유출할 수 있다는 보고 스레드. Supabase 엔지니어가 읽기 전용 기본 권장 등 완화책을 설명했고, MCP 자체보다 신뢰할 수 없는 입력을 LLM에 넣는 구조가 문제라는 의견이 많음.",
+      "sentiment": "mixed",
+      "topics": ["security", "ai"],
+      "published_at": "2025-07-08",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Hacker News",
+      "url": "https://news.ycombinator.com/item?id=48038827",
+      "title": "From Supabase to Clerk to Better Auth",
+      "excerpt": "Val Town이 2023년 Supabase를 떠나 DB는 Render, 인증은 Clerk로 옮겼다가 다시 Better Auth로 바꾼 글의 스레드. 사용자 테이블을 외부 서비스에 맡기는 것이 맞는지 의문을 제기하는 댓글이 많음.",
+      "sentiment": "mixed",
+      "topics": ["migration", "vendor-lock-in", "security"],
+      "published_at": "2026-05-06",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_global",
+      "source_name": "Hacker News",
+      "url": "https://news.ycombinator.com/item?id=49934784",
+      "title": "Supabase is acquiring Turso",
+      "excerpt": "Supabase의 Turso 인수 발표 스레드. 모든 제품에 Supabase를 쓰는 훌륭한 제품이라는 평가와 함께, 플랫폼 개선과 셀프호스팅 가능한 오픈소스 유지를 바라는 의견, Turso의 성능 버그 수정을 요청하는 의견이 나옴.",
+      "sentiment": "mixed",
+      "topics": ["database", "performance"],
+      "published_at": "2026-10-02",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "review_site",
+      "source_name": "G2",
+      "url": "https://www.g2.com/products/supabase-supabase/reviews/supabase-review-13348177",
+      "title": "Unified Backend Platform with Learning Curve",
+      "excerpt": "Postgres·인증·스토리지·자동 API·Realtime을 한곳에서 제공해 개발 시간을 크게 줄인다는 리뷰(4/5). RLS와 권한 설정이 헷갈리고 인증·DB 문제 해결에 시간이 걸리며, 프로젝트가 커지면 가격도 고려해야 한다고 함.",
+      "sentiment": "mixed",
+      "topics": ["dx", "database", "security", "pricing"],
+      "published_at": "2026-08-23",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "review_site",
+      "source_name": "G2",
+      "url": "https://www.g2.com/products/supabase-supabase/reviews/supabase-review-13516314",
+      "title": "A powerful PostgreSQL backend that accelerates SaaS development",
+      "excerpt": "부동산 관리 SaaS를 Supabase로 만들어 백엔드 기능별 인프라를 따로 운영하지 않았다는 CEO 리뷰(5/5). 매직 링크 인증, 프라이빗 스토리지 버킷, 역할별 데이터 분리에 쓰는 RLS를 장점으로 꼽고, 여러 프리뷰 배포의 인증 리다이렉트 설정은 주의가 필요하다고 함.",
+      "sentiment": "positive",
+      "topics": ["database", "security", "storage"],
+      "published_at": "2026-09-20",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory 멈추지 않는 기록",
+      "url": "https://pangil-log.tistory.com/750",
+      "title": "\"이 .env, 운영 DB 아니야?\" — Supabase와 pnpm으로 dev/prod 나눈 후기",
+      "excerpt": "사이드 프로젝트의 dev/prod DB를 Supabase로 나눈 후기. 무료 플랜의 활성 프로젝트 2개 제한이 조직이 아니라 계정 단위라 별도 계정으로 슬롯을 확보했고, auth.users가 프로젝트당 하나라 스키마 분리로는 dev/prod를 나눌 수 없었다고 정리함.",
+      "sentiment": "mixed",
+      "topics": ["free-tier", "database"],
+      "published_at": "2026-07-18",
+      "verified_at": "2026-11-29"
+    },
+    {
+      "source_type": "community_kr",
+      "source_name": "Tistory Hugh Q. Lee",
+      "url": "https://hughqlee.tistory.com/entry/AI-%EC%B6%94%EB%A1%A0-%EC%9B%B9%EC%84%9C%EB%B9%84%EC%8A%A4vercel-supabase-%EC%84%A4%EA%B3%84-%ED%9B%84%EA%B8%B0",
+      "title": "AI 추론 웹서비스 vercel(front) + supabase(db) + aws(gpu server) 설계 후기",
+      "excerpt": "GPU 추론 요청을 Supabase 테이블 대기열로 관리하고 AWS GPU 워커가 Supabase 함수로 작업을 하나씩 가져가게 설계한 후기. 별도 메시지 큐 없이 Postgres 행 잠금만으로 충분히 신뢰할 수 있는 대기열이 되었다고 평가함.",
+      "sentiment": "positive",
+      "topics": ["database", "ai"],
+      "published_at": "2026-02-07",
+      "verified_at": "2026-11-29"
+    }
+  ]
+}

@@ -41,6 +41,8 @@ type Options struct {
 	Rand            io.Reader
 	Logger          *slog.Logger
 	MigrationsFS    fs.FS
+	// Why: nil keeps /mcp at 503 SAASINFO_DISABLED so the server starts without Paddle settings.
+	MCP http.Handler
 }
 
 // NewHandler builds the full HTTP handler with middleware and routes.
@@ -68,6 +70,7 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 		remote:     rest.NewRemoteHandler(connUsecase, log),
 		requireJWT: middleware.RequireJWT(authUsecase, log),
 		requireKey: middleware.RequireAccountKey(connUsecase, log),
+		mcp:        opts.MCP,
 	}, log)
 	h = middleware.CORS(cfg.CORSAllowedOrigins)(h)
 	h = middleware.SecurityHeaders(h)
