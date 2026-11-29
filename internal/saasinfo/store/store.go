@@ -3,57 +3,12 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 
 	"github.com/Moadm-harness/BE.moadm/internal/saasinfo"
-	"github.com/Moadm-harness/BE.moadm/internal/sqlitedb"
 )
-
-const Module = "saasinfo"
-
-const schemaV1 = `
-CREATE TABLE providers (
-	id                 TEXT PRIMARY KEY,
-	name               TEXT NOT NULL,
-	category           TEXT NOT NULL CHECK (category IN ('paas', 'iaas', 'edge', 'baas')),
-	summary            TEXT NOT NULL,
-	website            TEXT NOT NULL,
-	pricing_summary    TEXT NOT NULL,
-	free_tier          TEXT NOT NULL,
-	pricing_as_of      TEXT NOT NULL,
-	pricing_source_url TEXT NOT NULL,
-	korea_region       TEXT NOT NULL
-);
-CREATE TABLE provider_points (
-	id          INTEGER PRIMARY KEY,
-	provider_id TEXT NOT NULL REFERENCES providers (id),
-	kind        TEXT NOT NULL CHECK (kind IN ('pro', 'con', 'feature')),
-	text        TEXT NOT NULL,
-	ord         INTEGER NOT NULL
-);
-CREATE INDEX provider_points_by_provider ON provider_points (provider_id, kind, ord);
-CREATE TABLE reviews (
-	id           INTEGER PRIMARY KEY,
-	provider_id  TEXT NOT NULL REFERENCES providers (id),
-	source_type  TEXT NOT NULL CHECK (source_type IN ('community_global', 'community_kr', 'review_site', 'blog')),
-	source_name  TEXT NOT NULL,
-	url          TEXT NOT NULL,
-	title        TEXT NOT NULL,
-	excerpt      TEXT NOT NULL,
-	sentiment    TEXT NOT NULL CHECK (sentiment IN ('positive', 'negative', 'mixed')),
-	topics       TEXT NOT NULL,
-	published_at TEXT NOT NULL,
-	verified_at  TEXT NOT NULL,
-	ord          INTEGER NOT NULL,
-	UNIQUE (provider_id, url)
-);
-`
-
-// Migrations creates the saasinfo tables. Seed rows are replaced on every start, so later versions may rebuild freely.
-var Migrations = []sqlitedb.Migration{
-	{Module: Module, Version: 1, SQL: schemaV1},
-}
 
 const providerColumns = `id, name, category, summary, website, pricing_summary, free_tier, pricing_as_of, pricing_source_url, korea_region`
 
@@ -64,17 +19,21 @@ type Store struct {
 	db *sql.DB
 }
 
-// New returns a Store using db, which must already be migrated.
+// New returns a Store using db, which must already hold the app migrations.
 func New(db *sql.DB) *Store {
 	return &Store{db: db}
 }
 
 // ReplaceSeed deletes all saasinfo rows and inserts providers in one IMMEDIATE transaction.
 func (s *Store) ReplaceSeed(ctx context.Context, providers []saasinfo.Provider) error {
-	return sqlitedb.WriteTx(ctx, s.db, func(tx *sql.Tx) error {
-		for _, table := range []string{"reviews", "provider_points", "providers"} {
-			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
-				return fmt.Errorf("%s 비우기 실패: %w", table, err)
+	return writeTx(ctx, s.db, func(tx *sql.Tx) error {
+		for _, del := range []struct{ table, stmt string }{
+			{"reviews", `DELETE FROM reviews`},
+			{"provider_points", `DELETE FROM provider_points`},
+			{"providers", `DELETE FROM providers`},
+		} {
+			if _, err := tx.ExecContext(ctx, del.stmt); err != nil {
+				return fmt.Errorf("%s 비우기 실패: %w", del.table, err)
 			}
 		}
 		ins, err := prepareInserts(ctx, tx)
@@ -176,10 +135,13 @@ func (s *Store) GetMany(ctx context.Context, ids []string) ([]saasinfo.Provider,
 	if len(ids) == 0 {
 		return []saasinfo.Provider{}, nil
 	}
-	in, args := inClause(ids)
+	idList, err := jsonList(ids)
+	if err != nil {
+		return nil, err
+	}
 	var out []saasinfo.Provider
-	err := sqlitedb.ReadTx(ctx, s.db, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT `+providerColumns+` FROM providers WHERE id IN `+in+` ORDER BY id`, args...)
+	err = readTx(ctx, s.db, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT `+providerColumns+` FROM providers WHERE id IN `+inJSONList+` ORDER BY id`, idList)
 		if err != nil {
 			return fmt.Errorf("provider 조회 실패: %w", err)
 		}
@@ -192,10 +154,10 @@ func (s *Store) GetMany(ctx context.Context, ids []string) ([]saasinfo.Provider,
 			out[i].Reviews = []saasinfo.Review{}
 			byID[out[i].ID] = &out[i]
 		}
-		if err := loadPoints(ctx, tx, in, args, byID); err != nil {
+		if err := loadPoints(ctx, tx, idList, byID); err != nil {
 			return err
 		}
-		return loadReviews(ctx, tx, in, args, byID)
+		return loadReviews(ctx, tx, idList, byID)
 	})
 	if err != nil {
 		return nil, err
@@ -203,8 +165,8 @@ func (s *Store) GetMany(ctx context.Context, ids []string) ([]saasinfo.Provider,
 	return out, nil
 }
 
-func loadPoints(ctx context.Context, tx *sql.Tx, in string, args []any, byID map[string]*saasinfo.Provider) error {
-	rows, err := tx.QueryContext(ctx, `SELECT provider_id, kind, text FROM provider_points WHERE provider_id IN `+in+` ORDER BY provider_id, kind, ord`, args...)
+func loadPoints(ctx context.Context, tx *sql.Tx, idList string, byID map[string]*saasinfo.Provider) error {
+	rows, err := tx.QueryContext(ctx, `SELECT provider_id, kind, text FROM provider_points WHERE provider_id IN `+inJSONList+` ORDER BY provider_id, kind, ord`, idList)
 	if err != nil {
 		return fmt.Errorf("provider point 조회 실패: %w", err)
 	}
@@ -230,8 +192,8 @@ func loadPoints(ctx context.Context, tx *sql.Tx, in string, args []any, byID map
 	return rows.Err()
 }
 
-func loadReviews(ctx context.Context, tx *sql.Tx, in string, args []any, byID map[string]*saasinfo.Provider) error {
-	rows, err := tx.QueryContext(ctx, `SELECT `+reviewColumns+` FROM reviews WHERE provider_id IN `+in+` ORDER BY provider_id, ord`, args...)
+func loadReviews(ctx context.Context, tx *sql.Tx, idList string, byID map[string]*saasinfo.Provider) error {
+	rows, err := tx.QueryContext(ctx, `SELECT `+reviewColumns+` FROM reviews WHERE provider_id IN `+inJSONList+` ORDER BY provider_id, ord`, idList)
 	if err != nil {
 		return fmt.Errorf("review 조회 실패: %w", err)
 	}
@@ -255,9 +217,12 @@ func (s *Store) Search(ctx context.Context, filter saasinfo.ReviewFilter) ([]saa
 		WHERE (title LIKE ? ESCAPE '\' OR excerpt LIKE ? ESCAPE '\' OR topics LIKE ? ESCAPE '\')`
 	args := []any{pattern, pattern, pattern}
 	if len(filter.ProviderIDs) > 0 {
-		in, inArgs := inClause(filter.ProviderIDs)
-		query += ` AND provider_id IN ` + in
-		args = append(args, inArgs...)
+		idList, err := jsonList(filter.ProviderIDs)
+		if err != nil {
+			return nil, err
+		}
+		query += ` AND provider_id IN ` + inJSONList
+		args = append(args, idList)
 	}
 	if filter.SourceType != "" {
 		query += ` AND source_type = ?`
@@ -274,12 +239,15 @@ func escapeLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
-func inClause(values []string) (string, []any) {
-	args := make([]any, len(values))
-	for i, v := range values {
-		args[i] = v
+// Why: binding the ids as one JSON array keeps every query a constant string, so no SQL is built from values.
+const inJSONList = `(SELECT value FROM json_each(?))`
+
+func jsonList(values []string) (string, error) {
+	b, err := json.Marshal(values)
+	if err != nil {
+		return "", fmt.Errorf("id 목록 직렬화 실패: %w", err)
 	}
-	return "(" + strings.TrimSuffix(strings.Repeat("?, ", len(values)), ", ") + ")", args
+	return string(b), nil
 }
 
 func scanProviders(rows *sql.Rows) ([]saasinfo.Provider, error) {
