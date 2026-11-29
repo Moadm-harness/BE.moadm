@@ -27,7 +27,7 @@ const (
 	CodeInvalidLoginToken   = "INVALID_LOGIN_TOKEN"
 	CodeUnsupportedProvider = "UNSUPPORTED_PROVIDER"
 	CodeAliasConflict       = "ALIAS_CONFLICT"
-	CodeCredentialInvalid   = "CREDENTIAL_INVALID"
+	CodeCredentialInvalid   = "CREDENTIAL_INVALID" //nolint:gosec // Why: an error code, not a credential.
 	CodeUpstream            = "UPSTREAM_ERROR"
 )
 

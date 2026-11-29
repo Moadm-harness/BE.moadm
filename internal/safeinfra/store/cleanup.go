@@ -18,7 +18,7 @@ var expiringTables = []string{"login_links", "oauth_auth_requests", "oauth_codes
 func Cleanup(ctx context.Context, db *sql.DB, now time.Time) error {
 	cutoff := now.Add(-cleanupDelay).Unix()
 	for _, table := range expiringTables {
-		query := `DELETE FROM ` + table + ` WHERE id IN (SELECT id FROM ` + table + ` WHERE expires_at <= ? LIMIT ?)`
+		query := `DELETE FROM ` + table + ` WHERE id IN (SELECT id FROM ` + table + ` WHERE expires_at <= ? LIMIT ?)` //nolint:gosec // Why: table comes from the fixed expiringTables list.
 		for {
 			res, err := db.ExecContext(ctx, query, cutoff, cleanupBatch)
 			if err != nil {

@@ -26,7 +26,7 @@ const (
 
 	codeInvalidArgument    = string(cloud.CodeInvalidArgument)
 	codeSubscription       = "SUBSCRIPTION_REQUIRED"
-	codeCredentialNotFound = "CREDENTIAL_NOT_FOUND"
+	codeCredentialNotFound = "CREDENTIAL_NOT_FOUND" //nolint:gosec // Why: an error code, not a credential.
 	codeUnreadable         = "CREDENTIAL_UNREADABLE"
 	codeBlocked            = "CRITICAL_OPERATION_BLOCKED"
 	codeInternal           = "INTERNAL_ERROR"

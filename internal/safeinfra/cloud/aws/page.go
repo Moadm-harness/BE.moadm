@@ -19,7 +19,7 @@ var (
 )
 
 func (p pageSize) clamp(n int) int32 {
-	return int32(min(max(n, p.min), p.max))
+	return int32(min(max(n, p.min), p.max)) //nolint:gosec // Why: the value is clamped to p.max (at most 10000).
 }
 
 type fetchFunc[T any] func(ctx context.Context, token string, size int32) (items []T, next string, err error)

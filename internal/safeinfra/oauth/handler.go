@@ -91,7 +91,7 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, location, http.StatusFound)
+	http.Redirect(w, r, location, http.StatusFound) //nolint:gosec // Why: location is the configured FE consent URL plus a server-made request id.
 }
 
 func (h *Handler) request(w http.ResponseWriter, r *http.Request) {
