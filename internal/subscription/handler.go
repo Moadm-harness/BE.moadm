@@ -50,6 +50,10 @@ type intervalRequest struct {
 	Interval string `json:"interval"`
 }
 
+type entitlementsResponse struct {
+	Products []string `json:"products"`
+}
+
 // NewHandler returns a Handler for svc.
 func NewHandler(svc *Service) *Handler {
 	return &Handler{svc: svc}
@@ -62,7 +66,7 @@ func (h *Handler) ListPlans(w http.ResponseWriter, r *http.Request) {
 	for _, p := range plans {
 		view := planView{Code: p.Code, Name: p.Name, Products: p.Products, Prices: make([]priceView, 0, len(p.Prices))}
 		for _, price := range p.Prices {
-			view.Prices = append(view.Prices, priceView{Interval: price.Interval, PaddlePriceID: price.PaddlePriceID})
+			view.Prices = append(view.Prices, priceView(price))
 		}
 		out.Plans = append(out.Plans, view)
 	}
@@ -130,4 +134,16 @@ func formatTime(t time.Time) string {
 }
 
 // ListEntitlements serves GET /api/v1/entitlements.
-func (h *Handler) ListEntitlements(w http.ResponseWriter, r *http.Request) {}
+func (h *Handler) ListEntitlements(w http.ResponseWriter, r *http.Request) {
+	userID, ok := httpx.UserID(r.Context())
+	if !ok {
+		httpx.WriteError(w, httpx.ErrUnauthorized, errorMappings)
+		return
+	}
+	products, err := h.svc.EntitledProducts(r.Context(), userID)
+	if err != nil {
+		httpx.WriteError(w, err, errorMappings)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, entitlementsResponse{Products: products})
+}

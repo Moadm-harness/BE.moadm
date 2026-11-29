@@ -47,6 +47,7 @@ func newHandler(d deps) http.Handler {
 	mux.Handle("POST /api/v1/subscription/cancellation", protected(subHandler.ScheduleCancellation))
 	mux.Handle("DELETE /api/v1/subscription/cancellation", protected(subHandler.RemoveCancellation))
 	mux.Handle("PATCH /api/v1/subscription", protected(subHandler.ChangeInterval))
+	mux.Handle("GET /api/v1/entitlements", protected(subHandler.ListEntitlements))
 
 	return httpx.CORS(cfg.CORSOrigin)(mux)
 }
