@@ -12,6 +12,7 @@ var (
 	ErrInvalidAccountKey  = errors.New("invalid account key")
 	ErrServiceBusy        = errors.New("service busy")
 	ErrKeyDecrypt         = errors.New("stored account key cannot be decrypted")
+	ErrEmailNotVerified   = errors.New("email not verified")
 )
 
 func hashingError(err error) error {

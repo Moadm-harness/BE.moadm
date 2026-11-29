@@ -26,10 +26,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/Moadm-harness/BE.moadm/internal/platform/mail"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/app"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/cloud"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/config"
-	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/mail"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/store"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/subscription"
 )

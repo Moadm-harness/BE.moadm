@@ -37,6 +37,11 @@ type Config struct {
 	PaddleEnv             string
 	PaddleBaseURL         string
 	PaddleAllowedPriceIDs []string
+
+	FEBaseURL    string
+	MailDriver   string
+	ResendAPIKey string
+	ResendFrom   string
 }
 
 // LoadConfig reads and validates configuration through lookup.
@@ -68,7 +73,7 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 	if cfg.PublicBaseURL == "" {
 		cfg.PublicBaseURL = "http://localhost:" + strconv.Itoa(cfg.Port)
 	}
-	if err := checkPublicBaseURL(cfg.PublicBaseURL); err != nil {
+	if err := checkHTTPURL(envPublicBaseURL, cfg.PublicBaseURL); err != nil {
 		problems = append(problems, err)
 	}
 	cfg.PublicBaseURL = strings.TrimRight(cfg.PublicBaseURL, "/")
@@ -86,6 +91,7 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 	}
 
 	problems = append(problems, loadPaddle(get, &cfg)...)
+	problems = append(problems, loadMail(get, &cfg)...)
 
 	if err := errors.Join(problems...); err != nil {
 		return Config{}, fmt.Errorf("invalid configuration: %w", err)
@@ -107,12 +113,15 @@ func (c Config) PlainHTTPOutsideLocalhost() bool {
 	if err != nil || u.Scheme != "http" {
 		return false
 	}
-	host := u.Hostname()
+	return !isLoopbackHost(u.Hostname())
+}
+
+func isLoopbackHost(host string) bool {
 	if host == "localhost" {
-		return false
+		return true
 	}
 	ip := net.ParseIP(host)
-	return ip == nil || !ip.IsLoopback()
+	return ip != nil && ip.IsLoopback()
 }
 
 func checkSecret(key, value string) error {
@@ -127,8 +136,8 @@ func checkSecret(key, value string) error {
 	return nil
 }
 
-func checkPublicBaseURL(raw string) error {
-	bad := fmt.Errorf("%s must be an http(s) URL with a host and without userinfo, query, fragment, quotes, or spaces", envPublicBaseURL)
+func checkHTTPURL(name, raw string) error {
+	bad := fmt.Errorf("%s must be an http(s) URL with a host and without userinfo, query, fragment, quotes, or spaces", name)
 	if strings.ContainsAny(raw, "'?#") || strings.ContainsFunc(raw, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
 		return bad
 	}

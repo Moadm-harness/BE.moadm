@@ -17,8 +17,21 @@ type credentialsRequest struct {
 }
 
 type signupResponse struct {
-	AccountID string `json:"accountId"`
-	Email     string `json:"email"`
+	AccountID             string `json:"accountId"`
+	Email                 string `json:"email"`
+	VerificationEmailSent bool   `json:"verificationEmailSent"`
+}
+
+type verifyEmailRequest struct {
+	Token *string `json:"token"`
+}
+
+type verifyEmailResponse struct {
+	Verified bool `json:"verified"`
+}
+
+type resendVerificationRequest struct {
+	Email *string `json:"email"`
 }
 
 type loginResponse struct {
