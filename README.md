@@ -112,7 +112,7 @@ golangci-lint run
 
 ## API
 
-`/mcp`와 `/healthz`를 뺀 모든 경로의 앞에 `/v1`이 있습니다. 에러 본문은 `{"code", "message", "details"?}`입니다.
+`/mcp`, `/vault/mcp`, `/healthz`를 뺀 모든 경로의 앞에 `/v1`이 있습니다. 에러 본문은 `{"code", "message", "details"?}`입니다.
 요청 본문은 최대 64KB입니다. 예외: 프리셋 제출 2개는 파일 50MB + 1MB, Paddle webhook은 1MB입니다.
 
 | Method | Path | 설명 | 인증 |
@@ -147,6 +147,7 @@ golangci-lint run
 | POST | /v1/admin/preset-versions/{versionId}/reject | 반려 (`{"reason"}` 1~1000자) | JWT (운영자) |
 | POST | /v1/webhooks/paddle | Paddle 결제·환불 알림 (결제가 꺼져 있으면 본문을 읽지 않고 503 `PAYMENT_DISABLED`) | `Paddle-Signature` |
 | POST | /mcp | SaaS Info MCP (Streamable HTTP, JSON 응답) | 계정의 키 + 연결된 Paddle 구독 |
+| POST | /vault/mcp | Key Vault MCP (Streamable HTTP, stateless, JSON 응답). 도구 `vault_check` | 계정의 키 (`Bearer mk_...`) |
 | GET | /healthz | 서버 상태 | 없음 |
 
 ### 프리셋 파일 규칙
@@ -206,6 +207,12 @@ golangci-lint run
 
 - `.gitignore`의 `data/` 규칙에는 `internal/saasinfo/seed/data/` 예외가 있습니다. 새 시드 파일도 git이 추적합니다.
 
+`POST /vault/mcp`의 예외:
+
+- 인증 실패는 다른 경로와 같은 401 `INVALID_ACCOUNT_KEY` JSON입니다. 그 뒤의 오류(본문 64KB 초과 413, `Content-Type`이 `application/json`이 아니면 415, `Accept`에 `application/json`과 `text/event-stream`이 둘 다 있지 않으면 400)는 MCP SDK의 평문 응답입니다.
+- 브라우저에 CORS를 허용하지 않습니다. `GET`/`DELETE /vault/mcp`는 405입니다.
+- `tools/call`의 `params._meta["moadm/secrets"]`(이름 → 값)로 받은 비밀값은 도구가 선언한 이름(`tools/list`의 `_meta["moadm/requiredSecrets"]`)만 도구에 전달합니다. 서버는 값을 저장하거나 로그에 쓰지 않습니다. PC 쪽 사용법은 [docs/key-vault.md](docs/key-vault.md)에 있습니다.
+
 ## 설문 데이터
 
 `internal/domain/survey/catalog/survey.json`이 질문, 조각, 조합 규칙을 정합니다. 코드는 이 파일의 내용을 모릅니다.
@@ -232,11 +239,13 @@ golangci-lint run
 | `DATABASE_PATH` | `./safeinfra.db` | SQLite 파일. 서버가 시작할 때 마이그레이션을 실행합니다 |
 | `JWT_SECRET` | 없음 (필수) | 32바이트 이상 |
 | `CREDENTIAL_MASTER_KEY` | 없음 (필수) | 정확히 32바이트의 표준 base64 (`openssl rand -base64 32`) |
-| `MAIL_DRIVER` | 없음 (필수) | `smtp` 또는 `log`. `log`는 `SAFEINFRA_ENV=dev`일 때만 됩니다 (로그인 토큰이 로그에 남습니다) |
+| `MAIL_DRIVER` | 없음 (필수) | `smtp`, `resend` 또는 `log`. `log`는 `SAFEINFRA_ENV=dev`일 때만 됩니다 (로그인 토큰이 로그에 남습니다) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | 없음 | `MAIL_DRIVER=smtp`이면 필수 |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | 없음 | 선택. 설정하면 2개를 함께 설정합니다 |
+| `RESEND_API_KEY`, `RESEND_FROM` | 없음 | `MAIL_DRIVER=resend`이면 필수. `RESEND_FROM`은 Resend에서 인증한 도메인의 주소입니다 |
 
 - 필수 값이 없거나 형식이 틀리면 서버가 시작하지 않습니다.
+- Railway Free/Hobby 플랜은 밖으로 나가는 SMTP 포트를 막습니다. 이 플랜에서는 `MAIL_DRIVER=resend`를 씁니다 (HTTPS로 보냅니다).
 - `CREDENTIAL_MASTER_KEY`를 바꾸면 저장된 AWS 키를 복호화할 수 없습니다. 키 교체 절차는 아직 없습니다. 사용자는 키를 삭제하고 다시 등록해야 합니다.
 - 서버 인스턴스는 1개만 실행합니다 (SQLite, 연결 1개).
 

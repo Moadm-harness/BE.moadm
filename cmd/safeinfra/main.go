@@ -98,8 +98,12 @@ func run() error {
 }
 
 func newMailer(cfg config.Config, log *slog.Logger) mail.Sender {
-	if cfg.MailDriver == "log" {
+	switch cfg.MailDriver {
+	case "log":
 		return mail.Log{Logger: log}
+	case "resend":
+		return mail.Resend{APIKey: cfg.Resend.APIKey, From: cfg.Resend.From}
+	default:
+		return mail.SMTP{Host: cfg.SMTP.Host, Port: cfg.SMTP.Port, Username: cfg.SMTP.Username, Password: cfg.SMTP.Password, From: cfg.SMTP.From}
 	}
-	return mail.SMTP{Host: cfg.SMTP.Host, Port: cfg.SMTP.Port, Username: cfg.SMTP.Username, Password: cfg.SMTP.Password, From: cfg.SMTP.From}
 }

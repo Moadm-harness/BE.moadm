@@ -32,6 +32,7 @@ type routes struct {
 	reviews      *rest.PresetReviewHandler
 	purchases    *rest.PurchaseHandler
 	webhooks     *rest.WebhookHandler
+	vaultMCP     http.Handler
 	requireJWT   func(http.Handler) http.Handler
 	requireKey   func(http.Handler) http.Handler
 	requireAdmin func(http.Handler) http.Handler
@@ -64,6 +65,7 @@ func newRouter(rt routes, log *slog.Logger) (http.Handler, func(*http.Request) i
 	mcp := mcpRoute(rt.mcp, rt.requireKey, log)
 	mux.Handle("POST /mcp", mcp)
 	mux.Handle("GET /mcp", mcp)
+	mux.Handle("POST /vault/mcp", middleware.NoStore(rt.requireKey(rt.vaultMCP)))
 
 	mux.HandleFunc("GET /v1/presets", rt.presets.ListPublic)
 	mux.HandleFunc("GET /v1/presets/{presetId}", rt.presets.GetPublic)

@@ -26,6 +26,13 @@ type Config struct {
 	MasterKey     []byte
 	MailDriver    string
 	SMTP          SMTPConfig
+	Resend        ResendConfig
+}
+
+// ResendConfig holds the Resend HTTP API mail settings.
+type ResendConfig struct {
+	APIKey string
+	From   string
 }
 
 // SMTPConfig holds the SMTP mail settings.
@@ -73,8 +80,12 @@ func Load(getenv func(string) string) (Config, error) {
 		if cfg.SMTP, err = smtpConfig(getenv); err != nil {
 			errs = append(errs, err)
 		}
+	case "resend":
+		if cfg.Resend, err = resendConfig(getenv); err != nil {
+			errs = append(errs, err)
+		}
 	default:
-		errs = append(errs, errors.New("MAIL_DRIVER must be smtp or log"))
+		errs = append(errs, errors.New("MAIL_DRIVER must be smtp, resend or log"))
 	}
 	if len(errs) > 0 {
 		return Config{}, errors.Join(errs...)
@@ -137,6 +148,21 @@ func smtpConfig(getenv func(string) string) (SMTPConfig, error) {
 	}
 	if (c.Username == "") != (c.Password == "") {
 		errs = append(errs, errors.New("SMTP_USERNAME and SMTP_PASSWORD must be set together"))
+	}
+	return c, errors.Join(errs...)
+}
+
+func resendConfig(getenv func(string) string) (ResendConfig, error) {
+	c := ResendConfig{
+		APIKey: strings.TrimSpace(getenv("RESEND_API_KEY")),
+		From:   strings.TrimSpace(getenv("RESEND_FROM")),
+	}
+	var errs []error
+	if c.APIKey == "" {
+		errs = append(errs, errors.New("RESEND_API_KEY is required when MAIL_DRIVER=resend"))
+	}
+	if _, err := mail.ParseAddress(c.From); err != nil {
+		errs = append(errs, errors.New("RESEND_FROM must be a mail address when MAIL_DRIVER=resend"))
 	}
 	return c, errors.Join(errs...)
 }

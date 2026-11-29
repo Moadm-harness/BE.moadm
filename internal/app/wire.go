@@ -21,6 +21,7 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/platform/token"
 	"github.com/Moadm-harness/BE.moadm/internal/repository"
 	"github.com/Moadm-harness/BE.moadm/internal/rest"
+	"github.com/Moadm-harness/BE.moadm/internal/rest/mcpapi"
 	"github.com/Moadm-harness/BE.moadm/internal/rest/middleware"
 	"github.com/Moadm-harness/BE.moadm/internal/usecase"
 )
@@ -109,6 +110,7 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 		reviews:      rest.NewPresetReviewHandler(usecase.NewPresetReviewUsecase(presets, files, opts.Clock), log),
 		purchases:    rest.NewPurchaseHandler(usecase.NewPurchaseUsecase(presets, purchases, payment, opts.Clock, opts.Rand), log),
 		webhooks:     webhooks,
+		vaultMCP:     mcpapi.New(mcpapi.Config{Tools: []mcpapi.ToolSpec{mcpapi.DiagTool()}, Logger: log}),
 		requireJWT:   middleware.RequireJWT(authUsecase, log),
 		requireKey:   middleware.RequireAccountKey(connUsecase, log),
 		requireAdmin: middleware.RequireAdmin(authUsecase, log),
