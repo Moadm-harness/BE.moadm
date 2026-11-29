@@ -147,3 +147,99 @@ golangci-lint run
 - 지금의 내용은 기획의 미확정 초안(`DOC.true-plan/unconfirmed/survey.md`)입니다. 기획이 바뀌면 이 파일만 고칩니다.
 - 서버는 시작할 때 이 파일을 검사합니다. 위반(없는 조각 ID, 중복 ID, 잘못된 `showIf`, 모르는 규칙 타입 등)이 있으면 시작하지 않습니다.
 - 조각의 `instruction`은 원격 조회로 사용자의 AI 도구에 그대로 전달됩니다. 이 파일의 변경은 PR 리뷰가 필요합니다.
+
+## Safe Infra MCP (`cmd/safeinfra`)
+
+사용자의 AWS 자원을 MCP로 조회하는 별도 서버입니다. 위의 `cmd/server`와 다른 실행 파일이고, DB 파일과 환경 변수도 다릅니다.
+지금은 묶음 1/4입니다: AWS 조회와 크리티컬 작업 차단만 있습니다. GCP 조회, 수정 도구, Paddle 구독 확인은 아직 없습니다 (구독 확인은 항상 허용합니다).
+
+### 설정
+
+이 서버는 env 파일을 읽지 않습니다. 프로세스 환경 변수만 읽습니다. 예시는 `.env.example`의 뒤쪽 구역에 있습니다.
+
+| 이름 | 기본값 | 규칙 |
+|------|--------|------|
+| `SAFEINFRA_ENV` | `prod` | `dev` 또는 `prod` |
+| `ADDR` | `:8080` | 듣는 주소. `cmd/server`와 함께 실행하면 다른 포트로 바꿉니다 (예: `:8081`) |
+| `PUBLIC_BASE_URL` | 없음 (필수) | 이 서버의 공개 http(s) URL. MCP resource는 `{PUBLIC_BASE_URL}/mcp`입니다 |
+| `FE_BASE_URL` | 없음 (필수) | FE 주소. 로그인 링크와 동의 화면이 이 주소를 가리킵니다. CORS는 이 출처만 허용합니다 |
+| `DATABASE_PATH` | `./safeinfra.db` | SQLite 파일. 서버가 시작할 때 마이그레이션을 실행합니다 |
+| `JWT_SECRET` | 없음 (필수) | 32바이트 이상 |
+| `CREDENTIAL_MASTER_KEY` | 없음 (필수) | 정확히 32바이트의 표준 base64 (`openssl rand -base64 32`) |
+| `MAIL_DRIVER` | 없음 (필수) | `smtp` 또는 `log`. `log`는 `SAFEINFRA_ENV=dev`일 때만 됩니다 (로그인 토큰이 로그에 남습니다) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | 없음 | `MAIL_DRIVER=smtp`이면 필수 |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | 없음 | 선택. 설정하면 2개를 함께 설정합니다 |
+
+- 필수 값이 없거나 형식이 틀리면 서버가 시작하지 않습니다.
+- `CREDENTIAL_MASTER_KEY`를 바꾸면 저장된 AWS 키를 복호화할 수 없습니다. 키 교체 절차는 아직 없습니다. 사용자는 키를 삭제하고 다시 등록해야 합니다.
+- 서버 인스턴스는 1개만 실행합니다 (SQLite, 연결 1개).
+
+### 실행
+
+```bash
+go run ./cmd/safeinfra
+```
+
+Windows에서는 `go build -o safeinfra.exe ./cmd/safeinfra` 후에 실행하는 것을 권장합니다.
+
+### 사용 순서
+
+1. 사용자가 `POST /auth/login-links`에 이메일을 보냅니다. 서버가 로그인 링크(`{FE_BASE_URL}/auth/verify?token=...`)를 메일로 보냅니다. 링크는 15분 동안, 1번만 쓸 수 있습니다. 처음 보는 이메일은 링크를 확인할 때 계정이 생깁니다.
+2. FE가 `POST /auth/login-links/verify`로 토큰을 보내고 JWT(15분)와 refresh token(30일, 쓸 때마다 교체)을 받습니다.
+3. 사용자가 `POST /cloud-credentials`로 AWS access key를 등록합니다. 서버는 STS로 키를 확인한 뒤에 secret을 AES-256-GCM으로 암호화해서 저장합니다. 응답과 로그에는 secret이 없습니다.
+4. MCP 클라이언트가 `{PUBLIC_BASE_URL}/mcp`에 연결합니다. 토큰이 없으면 서버가 401과 OAuth 메타데이터 주소를 줍니다. 클라이언트는 동적 등록(`/oauth/register`), 인가(`/oauth/authorize`, PKCE S256), 토큰 교환(`/oauth/token`)을 합니다. 사용자는 FE 동의 화면(`{FE_BASE_URL}/oauth/consent?request_id=...`)에서 승인합니다.
+
+### API
+
+에러 본문은 `{"code", "message"}`입니다. OAuth endpoint의 에러는 `{"error", "error_description"}`입니다. 요청 본문은 최대 1MB입니다.
+
+| Method | Path | 설명 | 인증 |
+|--------|------|------|------|
+| POST | /auth/login-links | 로그인 링크 메일 요청 (이메일당 1분에 1번) | 없음 |
+| POST | /auth/login-links/verify | 링크 토큰 확인, JWT 발급 | 없음 |
+| POST | /auth/refresh | JWT 재발급 | refresh token |
+| GET | /cloud-credentials | 내 AWS 키 목록 (마스킹) | JWT |
+| POST | /cloud-credentials | AWS 키 등록 | JWT |
+| DELETE | /cloud-credentials/{id} | 내 AWS 키 삭제 | JWT |
+| GET | /.well-known/oauth-protected-resource | MCP 자원 메타데이터 | 없음 |
+| GET | /.well-known/oauth-authorization-server | 인가 서버 메타데이터 | 없음 |
+| POST | /oauth/register | 동적 클라이언트 등록 | 없음 |
+| GET | /oauth/authorize | 인가 요청 (FE 동의 화면으로 302) | 없음 |
+| GET | /oauth/authorize/requests/{id} | 동의 화면용 요청 정보 | JWT |
+| POST | /oauth/authorize/requests/{id}/decision | 승인 또는 거부 | JWT |
+| POST | /oauth/token | 토큰 교환과 갱신 | 없음 (공개 클라이언트) |
+| POST | /mcp | MCP (Streamable HTTP) | OAuth Bearer |
+
+### MCP tool
+
+모든 tool은 `credential_alias`(등록한 키의 별칭)와 `region`(예: `ap-northeast-2`)이 필수입니다.
+
+| 종류 | tool | 동작 |
+|------|------|------|
+| 조회 | `aws_list_ec2_instances`, `aws_get_ec2_instance` | EC2 인스턴스 목록, 상세 |
+| 조회 | `aws_list_s3_buckets`, `aws_get_s3_bucket` | 그 region의 S3 버킷 목록, 상세 |
+| 조회 | `aws_list_rds_instances`, `aws_get_rds_instance` | RDS 인스턴스 목록, 상세 |
+| 조회 | `aws_list_vpcs`, `aws_get_vpc`, `aws_list_subnets`, `aws_get_subnet`, `aws_list_security_groups`, `aws_get_security_group` | 네트워크 목록, 상세 |
+| 크리티컬 | `aws_terminate_ec2_instance`, `aws_delete_s3_bucket`, `aws_delete_rds_instance`, `aws_delete_security_group` | AWS를 호출하지 않습니다. `CRITICAL_OPERATION_BLOCKED` 경고를 주고 감사 로그를 남깁니다 |
+
+- 목록 tool은 `limit`(기본 50, 1~100)과 `cursor`를 받습니다. 결과에 `next_cursor`가 있으면 그 값으로 다시 호출합니다. `items`가 비어 있어도 `next_cursor`가 있으면 계속 호출합니다.
+- tool 오류는 HTTP 200 안의 `isError: true` 결과입니다. 내용은 `{"code", "message"}`입니다.
+
+| code | 뜻 |
+|------|----|
+| `CREDENTIAL_NOT_FOUND` | 그 별칭의 키가 없습니다 (다른 사용자의 별칭도 같습니다) |
+| `CREDENTIAL_UNREADABLE` | 저장된 키를 복호화할 수 없습니다 |
+| `INVALID_ARGUMENT` | `region`, `limit`, `cursor`, `id`의 형식이 틀립니다 |
+| `CRITICAL_OPERATION_BLOCKED` | 크리티컬 tool입니다. 실행하지 않았습니다 |
+| `SUBSCRIPTION_REQUIRED` | 구독이 없습니다 (지금은 나오지 않습니다) |
+| `AWS_AUTH_FAILED`, `AWS_ACCESS_DENIED`, `AWS_THROTTLED` | AWS가 키, 권한, 호출 수를 거부했습니다 |
+| `RESOURCE_NOT_FOUND` | 그 id의 자원이 없습니다 |
+| `AWS_ERROR`, `INTERNAL_ERROR` | 그 밖의 AWS 오류 (30초 제한 포함), 서버 내부 오류 |
+
+### 운영 노트
+
+- 등록하는 AWS 키에는 읽기 권한만 주십시오. 필요한 권한: `sts:GetCallerIdentity`, `ec2:DescribeInstances`, `ec2:DescribeVpcs`, `ec2:DescribeSubnets`, `ec2:DescribeSecurityGroups`, `rds:DescribeDBInstances`, `s3:ListAllMyBuckets`.
+- 실제 AWS 호출은 자동 테스트에 없습니다. 테스트는 가짜 AWS를 씁니다.
+- IP 단위의 요청 제한은 없습니다. 로그인 링크 요청은 이메일당 1분에 1번입니다.
+- refresh token을 다시 쓰면 401입니다. 처음 쓴 때부터 30초가 지난 뒤에 다시 쓰면 서버가 그 로그인에서 나온 토큰을 모두 폐기합니다.
+- 위 SaaS Info MCP의 DNS rebinding 운영 노트는 이 서버의 `/mcp`에도 적용됩니다.
