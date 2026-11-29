@@ -76,15 +76,15 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		httpx.WriteJSON(w, http.StatusCreated, toBody(c))
 	case errors.Is(err, ErrUnsupportedProvider):
-		httpx.WriteError(w, http.StatusBadRequest, "UNSUPPORTED_PROVIDER", "provider must be aws")
+		httpx.WriteError(w, http.StatusBadRequest, httpx.CodeUnsupportedProvider, "provider must be aws")
 	case errors.As(err, &argErr):
 		httpx.WriteError(w, http.StatusBadRequest, httpx.CodeInvalidArgument, argErr.Message)
 	case errors.Is(err, ErrAliasConflict):
-		httpx.WriteError(w, http.StatusConflict, "ALIAS_CONFLICT", "you already have a key with this alias")
+		httpx.WriteError(w, http.StatusConflict, httpx.CodeAliasConflict, "you already have a key with this alias")
 	case errors.As(err, &valErr) && valErr.Invalid:
-		httpx.WriteError(w, http.StatusBadRequest, "CREDENTIAL_INVALID", "AWS rejected the key: "+valErr.Message)
+		httpx.WriteError(w, http.StatusBadRequest, httpx.CodeCredentialInvalid, "AWS rejected the key: "+valErr.Message)
 	case errors.As(err, &valErr):
-		httpx.WriteError(w, http.StatusBadGateway, "UPSTREAM_ERROR", valErr.Message)
+		httpx.WriteError(w, http.StatusBadGateway, httpx.CodeUpstream, valErr.Message)
 	default:
 		httpx.WriteInternal(w, r, err)
 	}

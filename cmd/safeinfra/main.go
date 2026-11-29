@@ -46,10 +46,11 @@ func run() error {
 		return fmt.Errorf("migrate: %w", err)
 	}
 
+	clock := systemClock{}
 	handler, err := app.New(cfg, db, app.Deps{
-		Clock:        systemClock{},
+		Clock:        clock,
 		Mailer:       newMailer(cfg, log),
-		Providers:    map[string]cloud.Provider{"aws": awsprovider.NewProvider(nil)},
+		Providers:    map[string]cloud.Provider{cloud.ProviderAWS: awsprovider.NewProvider(nil)},
 		Subscription: subscription.AlwaysAllow{},
 	})
 	if err != nil {
@@ -67,7 +68,7 @@ func run() error {
 	cleanupDone := make(chan struct{})
 	go func() {
 		defer close(cleanupDone)
-		store.RunCleanup(cleanupCtx, db, time.Now, time.Hour, log)
+		store.RunCleanup(cleanupCtx, db, clock.Now, time.Hour, log)
 	}()
 
 	signalCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

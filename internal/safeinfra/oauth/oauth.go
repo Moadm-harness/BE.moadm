@@ -53,6 +53,19 @@ func invalidRequest(desc string) *Error {
 	return &Error{Status: http.StatusBadRequest, Code: "invalid_request", Description: desc}
 }
 
+func invalidTarget(resource string) *Error {
+	return &Error{Status: http.StatusBadRequest, Code: "invalid_target", Description: "resource must be " + resource}
+}
+
+func rejectRepeated(v url.Values) error {
+	for k, vals := range v {
+		if len(vals) > 1 {
+			return invalidRequest("parameter " + k + " is repeated")
+		}
+	}
+	return nil
+}
+
 func invalidGrant() *Error {
 	return &Error{Status: http.StatusBadRequest, Code: "invalid_grant", Description: "the grant is invalid, expired, used or issued to another client"}
 }
@@ -185,10 +198,8 @@ func (s *Service) Resource() string { return s.resource }
 
 // Authorize checks an authorization request, stores it and returns the FE consent URL.
 func (s *Service) Authorize(ctx context.Context, q url.Values) (string, error) {
-	for k, v := range q {
-		if len(v) > 1 {
-			return "", invalidRequest("parameter " + k + " is repeated")
-		}
+	if err := rejectRepeated(q); err != nil {
+		return "", err
 	}
 	clientID := q.Get("client_id")
 	if clientID == "" || len(clientID) > maxValueLength {
@@ -215,7 +226,7 @@ func (s *Service) Authorize(ctx context.Context, q url.Values) (string, error) {
 		return "", invalidRequest("scope must be " + Scope)
 	}
 	if r := q.Get("resource"); r != "" && r != s.resource {
-		return "", &Error{Status: http.StatusBadRequest, Code: "invalid_target", Description: "resource must be " + s.resource}
+		return "", invalidTarget(s.resource)
 	}
 	state := q.Get("state")
 	if len(state) > maxStateLength {
@@ -276,13 +287,11 @@ func (s *Service) Decide(ctx context.Context, requestID, userID string, approve 
 
 // Token runs the authorization_code and refresh_token grants.
 func (s *Service) Token(ctx context.Context, form url.Values) (TokenResponse, error) {
-	for k, v := range form {
-		if len(v) > 1 {
-			return TokenResponse{}, invalidRequest("parameter " + k + " is repeated")
-		}
+	if err := rejectRepeated(form); err != nil {
+		return TokenResponse{}, err
 	}
 	if r := form.Get("resource"); r != "" && r != s.resource {
-		return TokenResponse{}, &Error{Status: http.StatusBadRequest, Code: "invalid_target", Description: "resource must be " + s.resource}
+		return TokenResponse{}, invalidTarget(s.resource)
 	}
 	switch form.Get("grant_type") {
 	case "authorization_code":

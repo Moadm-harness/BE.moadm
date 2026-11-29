@@ -16,6 +16,11 @@ import (
 
 const smtpTimeout = 10 * time.Second
 
+// Why: one helper so the implicit-TLS and STARTTLS paths verify the host the same way.
+func (s SMTP) tlsConfig() *tls.Config {
+	return &tls.Config{ServerName: s.Host, MinVersion: tls.VersionTLS12}
+}
+
 // SMTP sends mail through an SMTP server. Port 465 uses implicit TLS; other ports use STARTTLS when offered.
 type SMTP struct {
 	Host     string
@@ -42,7 +47,7 @@ func (s SMTP) Send(ctx context.Context, msg Message) error {
 	dialer := &net.Dialer{Timeout: smtpTimeout}
 	var conn net.Conn
 	if s.Port == 465 {
-		conn, err = (&tls.Dialer{NetDialer: dialer, Config: &tls.Config{ServerName: s.Host, MinVersion: tls.VersionTLS12}}).DialContext(ctx, "tcp", addr)
+		conn, err = (&tls.Dialer{NetDialer: dialer, Config: s.tlsConfig()}).DialContext(ctx, "tcp", addr)
 	} else {
 		conn, err = dialer.DialContext(ctx, "tcp", addr)
 	}
@@ -63,7 +68,7 @@ func (s SMTP) Send(ctx context.Context, msg Message) error {
 
 	if s.Port != 465 {
 		if ok, _ := c.Extension("STARTTLS"); ok {
-			if err := c.StartTLS(&tls.Config{ServerName: s.Host, MinVersion: tls.VersionTLS12}); err != nil {
+			if err := c.StartTLS(s.tlsConfig()); err != nil {
 				return fmt.Errorf("smtp: starttls: %w", err)
 			}
 		}
@@ -93,10 +98,13 @@ func (s SMTP) Send(ctx context.Context, msg Message) error {
 	return c.Quit()
 }
 
+// Why: header values must not carry CR or LF, which would let a value inject extra headers.
+var headerCleaner = strings.NewReplacer("\r", "", "\n", "")
+
 func format(from, to *mail.Address, msg Message) []byte {
 	var b bytes.Buffer
 	header := func(k, v string) {
-		b.WriteString(k + ": " + strings.NewReplacer("\r", "", "\n", "").Replace(v) + "\r\n")
+		b.WriteString(k + ": " + headerCleaner.Replace(v) + "\r\n")
 	}
 	header("From", from.String())
 	header("To", to.String())

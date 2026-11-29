@@ -6,6 +6,9 @@ import (
 	"time"
 )
 
+// ProviderAWS is the provider name used in credentials and the provider map.
+const ProviderAWS = "aws"
+
 // ErrCredentialNotFound is returned when the credential does not exist for the user.
 var ErrCredentialNotFound = errors.New("credential not found")
 

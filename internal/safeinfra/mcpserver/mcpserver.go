@@ -24,7 +24,7 @@ const (
 	callTimeout        = 30 * time.Second
 	maxAuditArgsLength = 2048
 
-	codeInvalidArgument    = "INVALID_ARGUMENT"
+	codeInvalidArgument    = string(cloud.CodeInvalidArgument)
 	codeSubscription       = "SUBSCRIPTION_REQUIRED"
 	codeCredentialNotFound = "CREDENTIAL_NOT_FOUND"
 	codeUnreadable         = "CREDENTIAL_UNREADABLE"
@@ -79,7 +79,6 @@ type Config struct {
 type server struct {
 	cfg    Config
 	cursor cursorSigner
-	log    *slog.Logger
 }
 
 // NewHandler returns the /mcp handler: bearer check, then a stateless Streamable HTTP MCP server.
@@ -88,7 +87,7 @@ func NewHandler(cfg Config) (http.Handler, error) {
 		len(cfg.Providers) == 0 || cfg.Audit == nil || cfg.Now == nil || cfg.Logger == nil || len(cfg.CursorKey) == 0 {
 		return nil, errors.New("mcpserver: incomplete config")
 	}
-	s := &server{cfg: cfg, cursor: cursorSigner{key: cfg.CursorKey}, log: cfg.Logger}
+	s := &server{cfg: cfg, cursor: cursorSigner{key: cfg.CursorKey}}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "safeinfra", Title: "Safe Infra MCP", Version: "0.1.0"}, &mcp.ServerOptions{
 		Instructions: "Read-only AWS tools. Every call needs credential_alias (a key registered in Safe Infra) and region. " +
 			"List tools return next_cursor; call again with it while it is not null. " +
@@ -113,7 +112,7 @@ func (s *server) verifyBearer(ctx context.Context, raw string, _ *http.Request) 
 		return nil, fmt.Errorf("%w: the access token is invalid or expired", sdkauth.ErrInvalidToken)
 	}
 	if err != nil {
-		s.log.Error("bearer token check failed", "error", err)
+		s.cfg.Logger.Error("bearer token check failed", "error", err)
 		return nil, errors.New("the access token could not be checked")
 	}
 	return &sdkauth.TokenInfo{UserID: userID, Expiration: expiresAt, Scopes: []string{scope}}, nil
@@ -143,7 +142,7 @@ func (s *server) call(ctx context.Context, def toolDef, userID string, raw json.
 	}
 	allowed, err := s.cfg.Subscription.Allow(ctx, userID, def.name)
 	if err != nil {
-		s.log.Error("subscription check failed", "tool", def.name, "user_id", userID, "error", err)
+		s.cfg.Logger.Error("subscription check failed", "tool", def.name, "user_id", userID, "error", err)
 		return errorResult(codeInternal, "the subscription could not be checked; try again later")
 	}
 	if !allowed {
@@ -158,7 +157,7 @@ func (s *server) call(ctx context.Context, def toolDef, userID string, raw json.
 		return errorResult(codeCredentialNotFound, "no "+def.provider+" key with alias "+args.alias+" is registered for this user")
 	}
 	if err != nil {
-		s.log.Error("credential lookup failed", "tool", def.name, "user_id", userID, "error", err)
+		s.cfg.Logger.Error("credential lookup failed", "tool", def.name, "user_id", userID, "error", err)
 		return errorResult(codeInternal, "the credential could not be loaded; try again later")
 	}
 	switch def.risk {
@@ -175,7 +174,7 @@ func (s *server) block(ctx context.Context, def toolDef, userID, alias string, r
 	entry := AuditEntry{UserID: userID, ToolName: def.name, CredentialAlias: alias, Arguments: auditArguments(raw), CreatedAt: s.cfg.Now()}
 	// Why: the audit row must be written even if the client disconnects or the call deadline passes.
 	if err := s.cfg.Audit.Record(context.WithoutCancel(ctx), entry); err != nil {
-		s.log.Error("audit log write failed", "tool", def.name, "user_id", userID, "error", err)
+		s.cfg.Logger.Error("audit log write failed", "tool", def.name, "user_id", userID, "error", err)
 	}
 	return errorResult(codeBlocked, def.name+" is a critical operation and is blocked. Safe Infra MCP did not call AWS and "+
 		"nothing was changed. If this change is really intended, the account owner must do it directly in the AWS console "+
@@ -197,7 +196,7 @@ func (s *server) read(ctx context.Context, def toolDef, userID string, ref cloud
 	case errors.Is(err, cloud.ErrCredentialUnreadable):
 		return errorResult(codeUnreadable, "the stored key cannot be read; delete it and register it again")
 	case err != nil:
-		s.log.Error("credential decrypt failed", "tool", def.name, "credential_id", ref.ID, "error", err)
+		s.cfg.Logger.Error("credential decrypt failed", "tool", def.name, "credential_id", ref.ID, "error", err)
 		return errorResult(codeInternal, "the credential could not be loaded; try again later")
 	}
 	provider, ok := s.cfg.Providers[ref.Provider]
@@ -231,7 +230,7 @@ func (s *server) providerError(ctx context.Context, def toolDef, err error) *mcp
 	if ctx.Err() != nil {
 		return errorResult(string(cloud.CodeUpstream), "the tool call took longer than 30 seconds")
 	}
-	s.log.Error("provider call failed", "tool", def.name, "error", err)
+	s.cfg.Logger.Error("provider call failed", "tool", def.name, "error", err)
 	return errorResult(string(cloud.CodeUpstream), "the AWS request failed")
 }
 

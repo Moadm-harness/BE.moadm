@@ -69,7 +69,7 @@ func listTool[T any](name, what string, list func(cloud.Session, context.Context
 		name: name,
 		description: "List " + what + " for one registered AWS key and region. Returns {items, next_cursor}. " +
 			"When next_cursor is not null, call again with it to get more; a page may have fewer items than limit.",
-		provider: "aws",
+		provider: cloud.ProviderAWS,
 		risk:     RiskRead,
 		args:     listArgs,
 		run: func(ctx context.Context, s cloud.Session, a toolArgs) (any, *cloud.PageNext, error) {
@@ -86,7 +86,7 @@ func getTool[T any](name, what, idHelp string, pattern *regexp.Regexp, get func(
 	return toolDef{
 		name:        name,
 		description: "Get one " + what + " by id (" + idHelp + ") for one registered AWS key and region.",
-		provider:    "aws",
+		provider:    cloud.ProviderAWS,
 		risk:        RiskRead,
 		args:        idArgs,
 		idPattern:   pattern,
@@ -102,7 +102,7 @@ func criticalTool(name, action, idHelp string, pattern *regexp.Regexp) toolDef {
 		name: name,
 		description: action + " (critical operation). Safe Infra MCP never runs this: it does not call AWS, " +
 			"records the attempt in the audit log and returns CRITICAL_OPERATION_BLOCKED with a warning. id is the " + idHelp + ".",
-		provider:  "aws",
+		provider:  cloud.ProviderAWS,
 		risk:      RiskCritical,
 		args:      idArgs,
 		idPattern: pattern,

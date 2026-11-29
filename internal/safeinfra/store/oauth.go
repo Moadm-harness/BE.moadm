@@ -23,14 +23,16 @@ func NewOAuth(db *sql.DB) *OAuth {
 	return &OAuth{db: db}
 }
 
+const revokeFamilySQL = `UPDATE oauth_tokens SET revoked_at = ? WHERE family_id = ? AND revoked_at IS NULL`
+
 var (
 	codeReuse = reuseCheck{
 		lookup: `SELECT used_at, NULL, family_id, user_id FROM oauth_codes WHERE code_hash = ?`,
-		revoke: `UPDATE oauth_tokens SET revoked_at = ? WHERE family_id = ? AND revoked_at IS NULL`,
+		revoke: revokeFamilySQL,
 	}
 	mcpRefreshReuse = reuseCheck{
 		lookup: `SELECT used_at, revoked_at, family_id, user_id FROM oauth_tokens WHERE token_hash = ? AND kind = 'refresh'`,
-		revoke: `UPDATE oauth_tokens SET revoked_at = ? WHERE family_id = ? AND revoked_at IS NULL`,
+		revoke: revokeFamilySQL,
 	}
 )
 

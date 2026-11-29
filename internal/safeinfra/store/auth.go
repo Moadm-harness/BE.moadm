@@ -21,6 +21,8 @@ func NewAuth(db *sql.DB) *Auth {
 	return &Auth{db: db}
 }
 
+const insertRefreshSQL = `INSERT INTO refresh_tokens (token_hash, family_id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?)`
+
 var browserRefreshReuse = reuseCheck{
 	lookup: `SELECT used_at, revoked_at, family_id, user_id FROM refresh_tokens WHERE token_hash = ?`,
 	revoke: `UPDATE refresh_tokens SET revoked_at = ? WHERE family_id = ? AND revoked_at IS NULL`,
@@ -75,8 +77,7 @@ func (s *Auth) ConsumeLinkAndIssue(ctx context.Context, p auth.LinkIssue) (auth.
 		if err := tx.QueryRowContext(ctx, `SELECT id FROM users WHERE email = ?`, user.Email).Scan(&user.ID); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO refresh_tokens (token_hash, family_id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?)`,
+		if _, err := tx.ExecContext(ctx, insertRefreshSQL,
 			p.RefreshHash, p.FamilyID, user.ID, now, p.RefreshExpiresAt.Unix()); err != nil {
 			return err
 		}
@@ -106,8 +107,7 @@ func (s *Auth) RotateRefresh(ctx context.Context, p auth.RefreshRotation) (auth.
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO refresh_tokens (token_hash, family_id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?)`,
+		if _, err := tx.ExecContext(ctx, insertRefreshSQL,
 			p.NewHash, res.FamilyID, res.UserID, now, p.NewExpiresAt.Unix()); err != nil {
 			return err
 		}

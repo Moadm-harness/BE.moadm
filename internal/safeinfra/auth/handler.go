@@ -48,11 +48,11 @@ func (h *Handler) requestLink(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		w.WriteHeader(http.StatusAccepted)
 	case errors.Is(err, ErrInvalidEmail):
-		httpx.WriteError(w, http.StatusBadRequest, "INVALID_EMAIL", "email must be a valid mail address")
+		httpx.WriteError(w, http.StatusBadRequest, httpx.CodeInvalidEmail, "email must be a valid mail address")
 	case errors.Is(err, ErrRateLimited):
-		httpx.WriteError(w, http.StatusTooManyRequests, "RATE_LIMITED", "a login link was sent less than a minute ago; try again later")
+		httpx.WriteError(w, http.StatusTooManyRequests, httpx.CodeRateLimited, "a login link was sent less than a minute ago; try again later")
 	case errors.Is(err, ErrMailUnavailable):
-		httpx.WriteError(w, http.StatusServiceUnavailable, "MAIL_UNAVAILABLE", "the login mail could not be sent; try again later")
+		httpx.WriteError(w, http.StatusServiceUnavailable, httpx.CodeMailUnavailable, "the login mail could not be sent; try again later")
 	default:
 		httpx.WriteInternal(w, r, err)
 	}
@@ -69,7 +69,7 @@ func (h *Handler) verify(w http.ResponseWriter, r *http.Request) {
 	s, err := h.svc.VerifyLink(r.Context(), in.Token)
 	switch {
 	case errors.Is(err, ErrInvalidLoginToken):
-		httpx.WriteError(w, http.StatusUnauthorized, "INVALID_LOGIN_TOKEN", "the login link is invalid, used or expired")
+		httpx.WriteError(w, http.StatusUnauthorized, httpx.CodeInvalidLoginToken, "the login link is invalid, used or expired")
 	case err != nil:
 		httpx.WriteInternal(w, r, err)
 	default:

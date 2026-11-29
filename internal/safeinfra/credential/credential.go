@@ -119,11 +119,11 @@ func (s *Service) Register(ctx context.Context, userID string, in RegisterInput)
 	accountID, err := provider.ValidateCredential(vctx, cloud.Credentials{AccessKeyID: keyID, SecretAccessKey: in.SecretAccessKey})
 	if err != nil {
 		var cerr *cloud.Error
-		if errors.As(err, &cerr) && cerr.Code == cloud.CodeAuthFailed {
-			return Credential{}, &ValidationError{Invalid: true, Message: cerr.Message}
-		}
 		code := cloud.CodeUpstream
-		if cerr != nil {
+		if errors.As(err, &cerr) {
+			if cerr.Code == cloud.CodeAuthFailed {
+				return Credential{}, &ValidationError{Invalid: true, Message: cerr.Message}
+			}
 			code = cerr.Code
 		}
 		s.log.Warn("credential validation failed", "provider", in.Provider, "code", string(code))

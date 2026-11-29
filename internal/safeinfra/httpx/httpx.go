@@ -20,6 +20,15 @@ const (
 	CodeUnauthorized    = "UNAUTHORIZED"
 	CodeNotFound        = "NOT_FOUND"
 	CodeInternal        = "INTERNAL_ERROR"
+
+	CodeInvalidEmail        = "INVALID_EMAIL"
+	CodeRateLimited         = "RATE_LIMITED"
+	CodeMailUnavailable     = "MAIL_UNAVAILABLE"
+	CodeInvalidLoginToken   = "INVALID_LOGIN_TOKEN"
+	CodeUnsupportedProvider = "UNSUPPORTED_PROVIDER"
+	CodeAliasConflict       = "ALIAS_CONFLICT"
+	CodeCredentialInvalid   = "CREDENTIAL_INVALID"
+	CodeUpstream            = "UPSTREAM_ERROR"
 )
 
 // ErrBodyTooLarge is returned by DecodeJSON when the body is over MaxBodyBytes.
@@ -56,18 +65,18 @@ func WriteInternal(w http.ResponseWriter, r *http.Request, err error) {
 
 // DecodeJSON reads one JSON object from the request body into v.
 func DecodeJSON(r *http.Request, v any) error {
-	dec := json.NewDecoder(r.Body)
-	if err := dec.Decode(v); err != nil {
+	fail := func(err error) error {
 		if IsTooLarge(err) {
 			return ErrBodyTooLarge
 		}
 		return ErrBadJSON
 	}
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(v); err != nil {
+		return fail(err)
+	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		if IsTooLarge(err) {
-			return ErrBodyTooLarge
-		}
-		return ErrBadJSON
+		return fail(err)
 	}
 	return nil
 }

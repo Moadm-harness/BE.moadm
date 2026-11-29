@@ -8,6 +8,8 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/httpx"
 )
 
+const msgRequestNotFound = "the authorization request does not exist, expired or was decided"
+
 // Handler serves the metadata, registration, authorization and token endpoints.
 type Handler struct {
 	svc *Service
@@ -96,7 +98,7 @@ func (h *Handler) request(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	req, err := h.svc.Request(r.Context(), id)
 	if errors.Is(err, ErrNotFound) {
-		httpx.WriteError(w, http.StatusNotFound, httpx.CodeNotFound, "the authorization request does not exist, expired or was decided")
+		httpx.WriteError(w, http.StatusNotFound, httpx.CodeNotFound, msgRequestNotFound)
 		return
 	}
 	if err != nil {
@@ -129,7 +131,7 @@ func (h *Handler) decide(w http.ResponseWriter, r *http.Request) {
 	}
 	redirect, err := h.svc.Decide(r.Context(), r.PathValue("id"), httpx.UserID(r.Context()), *in.Approve)
 	if errors.Is(err, ErrNotFound) {
-		httpx.WriteError(w, http.StatusNotFound, httpx.CodeNotFound, "the authorization request does not exist, expired or was decided")
+		httpx.WriteError(w, http.StatusNotFound, httpx.CodeNotFound, msgRequestNotFound)
 		return
 	}
 	if err != nil {
