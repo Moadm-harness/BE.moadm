@@ -2,36 +2,32 @@ package auth_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
-	"io"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Moadm-harness/BE.moadm/internal/app"
 	"github.com/Moadm-harness/BE.moadm/internal/auth"
-	"github.com/Moadm-harness/BE.moadm/internal/sqlitedb"
+	"github.com/Moadm-harness/BE.moadm/internal/rest/httpx"
 )
 
-func testKey(c string) string {
-	return auth.KeyPrefix + strings.Repeat(c, 43)
-}
-
-var (
-	keyActive     = testKey("A")
-	keyTrial      = testKey("B")
-	keyRevoked    = testKey("C")
-	keyPastDue    = testKey("D")
-	keyPaused     = testKey("E")
-	keyCanceled   = testKey("F")
-	keyOtherPrice = testKey("G")
-	keyMissing    = testKey("H")
-	keyOutage     = testKey("I")
-	keyUnknown    = testKey("Z")
+const (
+	accActive     = "active"
+	accTrial      = "trial"
+	accUnlinked   = "unlinked"
+	accPastDue    = "pastdue"
+	accPaused     = "paused"
+	accCanceled   = "canceled"
+	accOtherPrice = "otherprice"
+	accMissing    = "missing"
+	accOutage     = "outage"
 )
 
 type mwEnv struct {
@@ -40,53 +36,60 @@ type mwEnv struct {
 	hits    *int
 }
 
+func openAppDB(t *testing.T) *sql.DB {
+	t.Helper()
+	db, err := app.OpenDatabase(context.Background(), filepath.Join(t.TempDir(), "auth.db"), app.EmbeddedMigrations())
+	if err != nil || db == nil {
+		t.Fatalf("app.OpenDatabase = %v, %v", db, err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+func insertAccount(t *testing.T, db *sql.DB, id string) {
+	t.Helper()
+	if _, err := db.Exec(`INSERT INTO accounts (id, email, password_hash, created_at) VALUES (?, ?, 'hash', '2026-01-01T00:00:00.000Z')`,
+		id, id+"@example.com"); err != nil {
+		t.Fatalf("insert account %s: %v", id, err)
+	}
+}
+
 func newMiddlewareEnv(t *testing.T) *mwEnv {
 	t.Helper()
 	ctx := context.Background()
 	venv := newVerifierEnv(t, paddleKey)
+	db := openAppDB(t)
+	store := auth.NewSQLiteSubscriptionStore(db)
 
-	db, err := sqlitedb.Open(filepath.Join(t.TempDir(), "auth.db"))
-	if err != nil || db == nil {
-		t.Fatalf("sqlitedb.Open = %v, %v", db, err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	if err := sqlitedb.Migrate(ctx, db, auth.Migrations); err != nil {
-		t.Fatalf("Migrate: %v", err)
-	}
-	store := auth.NewSQLiteKeyStore(db)
-
-	keys := []struct {
-		key, sub, status, price string
+	accounts := []struct {
+		id, sub, status, price string
 	}{
-		{keyActive, "sub_active", "active", allowedPrice},
-		{keyTrial, "sub_trial", "trialing", allowedPrice},
-		{keyRevoked, "sub_revoked", "active", allowedPrice},
-		{keyPastDue, "sub_pastdue", "past_due", allowedPrice},
-		{keyPaused, "sub_paused", "paused", allowedPrice},
-		{keyCanceled, "sub_canceled", "canceled", allowedPrice},
-		{keyOtherPrice, "sub_otherprice", "active", otherPrice},
-		{keyMissing, "sub_missing", "", ""},
-		{keyOutage, "sub_outage", "", ""},
+		{accActive, "sub_active", "active", allowedPrice},
+		{accTrial, "sub_trial", "trialing", allowedPrice},
+		{accUnlinked, "", "", ""},
+		{accPastDue, "sub_pastdue", "past_due", allowedPrice},
+		{accPaused, "sub_paused", "paused", allowedPrice},
+		{accCanceled, "sub_canceled", "canceled", allowedPrice},
+		{accOtherPrice, "sub_otherprice", "active", otherPrice},
+		{accMissing, "sub_missing", "", ""},
+		{accOutage, "sub_outage", "", ""},
 	}
-	for _, k := range keys {
-		id, err := store.Create(ctx, auth.NewKey{Hash: auth.Hash(k.key), Prefix: auth.Prefix(k.key), SubscriptionID: k.sub, Label: k.sub}, t0)
-		if err != nil {
-			t.Fatalf("Create(%s): %v", k.sub, err)
-		}
-		if k.status != "" {
-			venv.fake.SetSubscription(k.sub, k.status, k.price)
-		}
-		if k.key == keyRevoked {
-			if err := store.Revoke(ctx, id, t0); err != nil {
-				t.Fatalf("Revoke: %v", err)
+	for _, a := range accounts {
+		insertAccount(t, db, a.id)
+		if a.sub != "" {
+			if err := store.Link(ctx, a.id, a.sub, t0); err != nil {
+				t.Fatalf("Link(%s): %v", a.id, err)
 			}
+		}
+		if a.status != "" {
+			venv.fake.SetSubscription(a.sub, a.status, a.price)
 		}
 	}
 	venv.fake.SetResponseCode("sub_outage", http.StatusInternalServerError)
 
-	mw := auth.Middleware(store, venv.verifier, slog.New(slog.NewTextHandler(venv.logs, nil)))
+	mw := auth.RequireSubscription(store, venv.verifier, slog.New(slog.NewTextHandler(venv.logs, nil)))
 	if mw == nil {
-		t.Fatal("Middleware returned nil")
+		t.Fatal("RequireSubscription returned nil")
 	}
 	hits := 0
 	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -96,36 +99,40 @@ func newMiddlewareEnv(t *testing.T) *mwEnv {
 	return &mwEnv{verifierEnv: venv, handler: mw(next), hits: &hits}
 }
 
-func (e *mwEnv) do(headers ...string) *httptest.ResponseRecorder {
+func serveAs(h http.Handler, accountID string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader("{}"))
-	for _, h := range headers {
-		req.Header.Add("Authorization", h)
+	if accountID != "" {
+		req = req.WithContext(httpx.WithAccountID(req.Context(), accountID))
 	}
 	rec := httptest.NewRecorder()
-	e.handler.ServeHTTP(rec, req)
+	h.ServeHTTP(rec, req)
 	return rec
 }
 
-func bearer(key string) string { return "Bearer " + key }
+func (e *mwEnv) do(accountID string) *httptest.ResponseRecorder {
+	return serveAs(e.handler, accountID)
+}
 
-func requireStatusBody(t *testing.T, rec *httptest.ResponseRecorder, status int, wantError string) {
+func requireStatusCode(t *testing.T, rec *httptest.ResponseRecorder, status int, wantCode string) {
 	t.Helper()
 	if rec.Code != status {
-		t.Fatalf("status = %d, want %d", rec.Code, status)
+		t.Fatalf("status = %d body %q, want %d", rec.Code, rec.Body.String(), status)
 	}
-	body, _ := io.ReadAll(rec.Body)
-	var got map[string]any
-	if err := json.Unmarshal(body, &got); err != nil {
-		t.Fatalf("body %q is not JSON: %v", body, err)
+	var got struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
 	}
-	if want := map[string]any{"error": wantError}; !reflect.DeepEqual(got, want) {
-		t.Errorf("body = %v, want %v", got, want)
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("body %q is not JSON: %v", rec.Body.String(), err)
+	}
+	if got.Code != wantCode || got.Message == "" {
+		t.Errorf("body = %+v, want code %s with a message", got, wantCode)
 	}
 }
 
 func TestMiddleware_AC10_TrialingAllowed(t *testing.T) {
 	env := newMiddlewareEnv(t)
-	rec := env.do(bearer(keyTrial))
+	rec := env.do(accTrial)
 	if rec.Code != http.StatusOK || *env.hits != 1 {
 		t.Fatalf("status = %d hits = %d, want 200 and next called", rec.Code, *env.hits)
 	}
@@ -133,11 +140,11 @@ func TestMiddleware_AC10_TrialingAllowed(t *testing.T) {
 
 func TestMiddleware_AC11_PaddleCalledOnceWithin5Minutes(t *testing.T) {
 	env := newMiddlewareEnv(t)
-	if rec := env.do(bearer(keyActive)); rec.Code != http.StatusOK {
+	if rec := env.do(accActive); rec.Code != http.StatusOK {
 		t.Fatalf("first status = %d, want 200", rec.Code)
 	}
 	env.clock.Advance(4 * time.Minute)
-	if rec := env.do(bearer(keyActive)); rec.Code != http.StatusOK {
+	if rec := env.do(accActive); rec.Code != http.StatusOK {
 		t.Fatalf("second status = %d, want 200", rec.Code)
 	}
 	if got := env.fake.Calls("sub_active"); got != 1 {
@@ -145,48 +152,44 @@ func TestMiddleware_AC11_PaddleCalledOnceWithin5Minutes(t *testing.T) {
 	}
 }
 
-func TestMiddleware_EC17_Unauthorized(t *testing.T) {
-	cases := map[string][]string{
-		"no header":        nil,
-		"malformed key":    {"Bearer xyz"},
-		"unregistered key": {bearer(keyUnknown)},
-		"revoked key":      {bearer(keyRevoked)},
+func TestMiddleware_EC17_NoAuthenticatedAccount(t *testing.T) {
+	env := newMiddlewareEnv(t)
+	requireStatusCode(t, env.do(""), http.StatusUnauthorized, "INVALID_ACCOUNT_KEY")
+	if *env.hits != 0 {
+		t.Errorf("next handler called %d times, want 0", *env.hits)
 	}
-	for name, headers := range cases {
-		t.Run(name, func(t *testing.T) {
-			env := newMiddlewareEnv(t)
-			rec := env.do(headers...)
-			requireStatusBody(t, rec, http.StatusUnauthorized, "unauthorized")
-			if got := rec.Header().Get("WWW-Authenticate"); !strings.HasPrefix(got, "Bearer") {
-				t.Errorf("WWW-Authenticate = %q, want Bearer", got)
-			}
-			if *env.hits != 0 {
-				t.Errorf("next handler called %d times, want 0", *env.hits)
-			}
-		})
+}
+
+func TestMiddleware_UnlinkedAccountForbiddenWithoutPaddle(t *testing.T) {
+	env := newMiddlewareEnv(t)
+	requireStatusCode(t, env.do(accUnlinked), http.StatusForbidden, "SUBSCRIPTION_REQUIRED")
+	if *env.hits != 0 {
+		t.Errorf("next handler called %d times, want 0", *env.hits)
+	}
+	if got := env.fake.TotalCalls(); got != 0 {
+		t.Errorf("paddle calls = %d, want 0", got)
 	}
 }
 
 func TestMiddleware_EC18_DisallowedStatus(t *testing.T) {
-	cases := map[string]string{"past_due": keyPastDue, "paused": keyPaused, "canceled": keyCanceled}
-	for name, key := range cases {
-		t.Run(name, func(t *testing.T) {
+	for _, acc := range []string{accPastDue, accPaused, accCanceled} {
+		t.Run(acc, func(t *testing.T) {
 			env := newMiddlewareEnv(t)
-			requireStatusBody(t, env.do(bearer(key)), http.StatusForbidden, "subscription required")
+			requireStatusCode(t, env.do(acc), http.StatusForbidden, "SUBSCRIPTION_REQUIRED")
 		})
 	}
 }
 
 func TestMiddleware_EC19_PriceNotAllowed(t *testing.T) {
 	env := newMiddlewareEnv(t)
-	requireStatusBody(t, env.do(bearer(keyOtherPrice)), http.StatusForbidden, "subscription required")
+	requireStatusCode(t, env.do(accOtherPrice), http.StatusForbidden, "SUBSCRIPTION_REQUIRED")
 }
 
 func TestMiddleware_EC20_PaddleNotFoundDeniedAndCached(t *testing.T) {
 	env := newMiddlewareEnv(t)
-	requireStatusBody(t, env.do(bearer(keyMissing)), http.StatusForbidden, "subscription required")
+	requireStatusCode(t, env.do(accMissing), http.StatusForbidden, "SUBSCRIPTION_REQUIRED")
 	env.clock.Advance(time.Minute)
-	requireStatusBody(t, env.do(bearer(keyMissing)), http.StatusForbidden, "subscription required")
+	requireStatusCode(t, env.do(accMissing), http.StatusForbidden, "SUBSCRIPTION_REQUIRED")
 	if got := env.fake.Calls("sub_missing"); got != 1 {
 		t.Errorf("paddle calls = %d, want 1 (deny cached)", got)
 	}
@@ -194,33 +197,25 @@ func TestMiddleware_EC20_PaddleNotFoundDeniedAndCached(t *testing.T) {
 
 func TestMiddleware_EC22_Unavailable(t *testing.T) {
 	env := newMiddlewareEnv(t)
-	rec := env.do(bearer(keyOutage))
-	requireStatusBody(t, rec, http.StatusServiceUnavailable, "subscription check unavailable")
+	rec := env.do(accOutage)
+	requireStatusCode(t, rec, http.StatusServiceUnavailable, "SUBSCRIPTION_CHECK_UNAVAILABLE")
 	if got := rec.Header().Get("Retry-After"); got != "60" {
 		t.Errorf("Retry-After = %q, want 60", got)
 	}
 }
 
-func TestMiddleware_EC31_BearerParsing(t *testing.T) {
-	t.Run("lowercase scheme allowed", func(t *testing.T) {
-		env := newMiddlewareEnv(t)
-		if rec := env.do("bearer " + keyActive); rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, want 200", rec.Code)
-		}
-	})
-	t.Run("two authorization headers rejected", func(t *testing.T) {
-		env := newMiddlewareEnv(t)
-		requireStatusBody(t, env.do(bearer(keyActive), bearer(keyActive)), http.StatusUnauthorized, "unauthorized")
-	})
-	t.Run("unregistered key body equals other 401", func(t *testing.T) {
-		env := newMiddlewareEnv(t)
-		unknown := env.do(bearer(keyUnknown))
-		missing := env.do()
-		if unknown.Code != http.StatusUnauthorized || missing.Code != http.StatusUnauthorized {
-			t.Fatalf("status = %d / %d, want 401 / 401", unknown.Code, missing.Code)
-		}
-		if unknown.Body.String() != missing.Body.String() {
-			t.Errorf("bodies differ: %q vs %q", unknown.Body.String(), missing.Body.String())
-		}
-	})
+type failingStore struct{}
+
+func (failingStore) SubscriptionForAccount(context.Context, string) (string, error) {
+	return "", fmt.Errorf("구독 연결 조회 실패: %w", sql.ErrConnDone)
+}
+
+func TestMiddleware_StoreErrorIsInternalError(t *testing.T) {
+	venv := newVerifierEnv(t, paddleKey)
+	h := auth.RequireSubscription(failingStore{}, venv.verifier, slog.New(slog.NewTextHandler(venv.logs, nil)))(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+	requireStatusCode(t, serveAs(h, accActive), http.StatusInternalServerError, "INTERNAL_ERROR")
+	if !strings.Contains(venv.logs.String(), "request failed") {
+		t.Errorf("log missing the store error:\n%s", venv.logs.String())
+	}
 }

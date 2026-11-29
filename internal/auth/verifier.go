@@ -159,7 +159,7 @@ func (v *Verifier) fetch(ctx context.Context, id string) Decision {
 		v.cfg.Logger.ErrorContext(ctx, "stored subscription id has an invalid format")
 		return DecisionDeny
 	case errors.Is(err, paddle.ErrUnauthorized):
-		v.cfg.Logger.ErrorContext(ctx, "paddle rejected the API key; check PADDLE_API_KEY and PADDLE_ENV", "error", err)
+		v.cfg.Logger.ErrorContext(ctx, "paddle rejected the API key; check MOADM_PADDLE_API_KEY and MOADM_PADDLE_ENV", "error", err)
 	default:
 		v.cfg.Logger.WarnContext(ctx, "paddle subscription check failed", "error", err)
 	}

@@ -53,7 +53,7 @@ func RespondError(w http.ResponseWriter, r *http.Request, log *slog.Logger, err 
 		}
 	}
 	if spec.status == http.StatusServiceUnavailable {
-		w.Header().Set("Retry-After", retryAfterSeconds)
+		w.Header().Set("Retry-After", retryAfter(err))
 	}
 	JSON(w, spec.status, body)
 }
