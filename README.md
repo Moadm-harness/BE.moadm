@@ -64,7 +64,7 @@ golangci-lint run
 
 ## API
 
-모든 경로의 앞에 `/v1`이 있습니다. 에러 본문은 `{"code", "message", "details"?}`입니다. 요청 본문은 최대 64KB입니다.
+`/healthz`와 `/mcp`를 뺀 모든 경로의 앞에 `/v1`이 있습니다. 에러 본문은 `{"code", "message", "details"?}`입니다. 요청 본문은 최대 64KB입니다.
 
 | Method | Path | 설명 | 인증 |
 |--------|------|------|------|
@@ -82,7 +82,14 @@ golangci-lint run
 | POST | /v1/account/key | 계정의 키 교체 | JWT |
 | DELETE | /v1/account/key | 계정의 키 폐기 | JWT |
 | GET | /v1/remote/kits/{kitId} | Kit 구성표 원격 조회 | 계정의 키 (`Bearer mk_...`) |
+| POST | /mcp | MCP (Streamable HTTP, stateless, JSON 응답). 도구 `vault_check` | 계정의 키 (`Bearer mk_...`) |
 | GET | /healthz | 서버 상태 | 없음 |
+
+`POST /mcp`의 예외:
+
+- 인증 실패는 다른 경로와 같은 401 `INVALID_ACCOUNT_KEY` JSON입니다. 그 뒤의 오류(본문 64KB 초과 413, `Content-Type`이 `application/json`이 아니면 415, `Accept`에 `application/json`과 `text/event-stream`이 둘 다 있지 않으면 400)는 MCP SDK의 평문 응답입니다.
+- 브라우저에 CORS를 허용하지 않습니다. `GET`/`DELETE /mcp`는 405입니다.
+- `tools/call`의 `params._meta["moadm/secrets"]`(이름 → 값)로 받은 비밀값은 도구가 선언한 이름(`tools/list`의 `_meta["moadm/requiredSecrets"]`)만 도구에 전달합니다. 서버는 값을 저장하거나 로그에 쓰지 않습니다. PC 쪽 사용법은 [docs/key-vault.md](docs/key-vault.md)에 있습니다.
 
 ## 설문 데이터
 
