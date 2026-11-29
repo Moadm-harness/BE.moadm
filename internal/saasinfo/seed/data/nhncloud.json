@@ -17,8 +17,8 @@
     "자체 AI 데이터센터 기반 GPUaaS 제공"
   ],
   "cons": [
-    "같은 사양 비교에서 소형 서버 요금이 국내 6곳 중 가장 비싸다는 분석",
-    "서버 요금에 디스크가 빠져 있어 디스크 비용이 별도로 붙음",
+    "인스턴스 루트 블록 스토리지는 인스턴스와 별도로 블록 스토리지 요금이 붙음",
+    "중지한 인스턴스도 90일간 90% 할인 요금이 붙고, 90일이 지나면 정상 요금으로 과금됨",
     "연결하지 않은 플로팅 IP·블록 스토리지·이미지·백업도 계속 과금됨",
     "NKS에서 기본 CNI(Calico) 교체는 공식 지원 시나리오로 보기 어려움"
   ],
@@ -76,14 +76,14 @@
       "verified_at": "2026-11-29"
     },
     {
-      "source_type": "blog",
-      "source_name": "FutureInfra 블로그",
-      "url": "https://futureinfra.ai/blog/cloud-compare",
-      "title": "국내 클라우드 서버 비교 2026 — 4코어·8GB 월 5.5만~17만 원, 6곳 요금표",
-      "excerpt": "자사 서비스를 포함해 국내 6곳의 공식 요금표를 같은 사양으로 비교한 글. 1코어·1GB에서 NHN클라우드 t2.c1m1이 디스크 50GB를 더해 월 24,893원으로 가장 비쌌고, NHN은 서버 요금에 디스크가 빠져 있다고 지적함.",
-      "sentiment": "negative",
-      "topics": ["pricing", "storage"],
-      "published_at": "2026-11-04",
+      "source_type": "community_kr",
+      "source_name": "네이버 블로그 수성 실험실",
+      "url": "https://blog.naver.com/rtqa/224462409523",
+      "title": "[서버 이전기 1] NHN Cloud에서 AWS로, (세미) 무중단 마이그레이션을 시작하며",
+      "excerpt": "개인 프로젝트를 NHN Cloud에서 운영하다 AWS로 옮긴 기록. 비교적 합리적인 비용과 신규 가입 20만 원 무료 크레딧 때문에 NHN Cloud를 골랐고, m2.c2m4(2 vCPU·4GB) 인스턴스는 월 약 7만 원으로 첫 3개월은 크레딧으로 충당함. 조직·프로젝트 단위 리소스 구분은 기업 환경에 유용해 보였지만, 크레딧을 모두 쓰자 AWS 경험을 위해 이전을 결정함.",
+      "sentiment": "mixed",
+      "topics": ["free-tier", "pricing", "migration"],
+      "published_at": "2026-11-02",
       "verified_at": "2026-11-29"
     },
     {
@@ -109,14 +109,14 @@
       "verified_at": "2026-11-29"
     },
     {
-      "source_type": "blog",
-      "source_name": "파이낸셜뉴스",
-      "url": "https://www.fnnews.com/news/202608131011063158",
-      "title": "NHN클라우드, 장애에도 끊김 없는 대구 공공 클라우드 구축",
-      "excerpt": "NHN클라우드가 티맥스티베로와 고가용성 DB 솔루션 티베로 TAC를 클라우드에서 검증하고 대구 민관협력형 클라우드에 적용했다는 기사. TAC 가상머신을 서로 다른 하이퍼바이저에 나눠 배치해 서버 한 곳에 장애가 나도 서비스를 이어가게 했다고 함.",
+      "source_type": "community_kr",
+      "source_name": "Tistory 나르는나른",
+      "url": "https://byeongg96.tistory.com/141",
+      "title": "[교육후기] NHN Kubernetes Service(NKS)로 Cloud Native 시작하기",
+      "excerpt": "NHN Cloud 현직 엔지니어가 진행하는 NKS 교육(Basic·Intermediate) 후기. NCR 이미지 배포와 NKS 프론트엔드·백엔드 클러스터 분리, VPC 피어링, 인그레스 컨트롤러 구성을 실습했고, 이론 뒤 바로 이어지는 실습과 강사의 적극적인 지원, 실무 문제 사례 공유 덕분에 현장형 학습처럼 느꼈다고 함.",
       "sentiment": "positive",
-      "topics": ["reliability", "database", "compliance"],
-      "published_at": "2026-08-13",
+      "topics": ["kubernetes", "docs", "support"],
+      "published_at": "2025-10-24",
       "verified_at": "2026-11-29"
     }
   ]
