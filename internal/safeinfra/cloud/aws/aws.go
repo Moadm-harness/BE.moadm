@@ -2,7 +2,6 @@ package aws
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	sdkaws "github.com/aws/aws-sdk-go-v2/aws"
@@ -20,8 +19,6 @@ const (
 	maxAttempts      = 3
 	validationRegion = "us-east-1"
 )
-
-var errNotImplemented = errors.New("not implemented")
 
 // STSAPI is the STS call used to validate a key.
 type STSAPI interface {
@@ -84,9 +81,9 @@ func (p *Provider) ValidateCredential(ctx context.Context, cred cloud.Credential
 	return sdkaws.ToString(out.Account), nil
 }
 
-// Open returns a read session for one region.
-func (p *Provider) Open(ctx context.Context, cred cloud.Credentials, region string) (cloud.Session, error) {
-	return nil, errNotImplemented
+// Open returns a read session for one region. It makes no AWS call.
+func (p *Provider) Open(_ context.Context, cred cloud.Credentials, region string) (cloud.Session, error) {
+	return &session{region: region, c: p.factory(cred, region)}, nil
 }
 
 // Why: one shared HTTP client keeps connection reuse while every client gets its own static key.
