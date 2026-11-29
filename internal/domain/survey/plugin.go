@@ -1,16 +1,20 @@
 package survey
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 )
 
 const (
 	// ToolClaude is the tool option that can install Claude Code plugins.
 	ToolClaude = "claude"
 	// MaxPlugins caps the plugins picked by tag score. Required plugins are added on top.
-	MaxPlugins = 8
+	MaxPlugins = 10
+	// coreWeight makes a core tag count more than a shared broad tag.
+	coreWeight = 2
 )
 
 var (
@@ -101,9 +105,10 @@ func (s *Survey) answerTags(answers Answers) map[string]bool {
 type pluginHit struct {
 	plugin  Plugin
 	matched []string
+	score   int
 }
 
-// pickPlugins scores vetted plugins by how many answer tags they share, keeps the best MaxPlugins,
+// pickPlugins scores vetted plugins by the answer tags they share (core tags count double), keeps the best MaxPlugins,
 // and puts each plugin's required plugins before it so the install order works.
 func (s *Survey) pickPlugins(answers Answers) ([]ComposedPlugin, []string) {
 	tags := s.answerTags(answers)
@@ -124,11 +129,23 @@ func (s *Survey) pickPlugins(answers Answers) ([]ComposedPlugin, []string) {
 			warnings = append(warnings, "검수되지 않은 plugin을 뺐습니다: "+p.ID)
 			continue
 		}
-		hits = append(hits, pluginHit{plugin: p, matched: matched})
+		score := len(matched)
+		for _, t := range p.Core {
+			if tags[t] {
+				score += coreWeight - 1
+			}
+		}
+		hits = append(hits, pluginHit{plugin: p, matched: matched, score: score})
 	}
 	// Why: a stable sort keeps catalog order for equal scores, so the same answers give the same list.
-	sort.SliceStable(hits, func(i, j int) bool { return len(hits[i].matched) > len(hits[j].matched) })
+	sort.SliceStable(hits, func(i, j int) bool { return hits[i].score > hits[j].score })
 	if len(hits) > MaxPlugins {
+		// Why: a plugin the user asked for must not vanish without a trace.
+		dropped := make([]string, 0, len(hits)-MaxPlugins)
+		for _, h := range hits[MaxPlugins:] {
+			dropped = append(dropped, h.plugin.ID)
+		}
+		warnings = append(warnings, fmt.Sprintf("추천 plugin이 %d개를 넘어 뺐습니다: %s", MaxPlugins, strings.Join(dropped, ", ")))
 		hits = hits[:MaxPlugins]
 	}
 
@@ -145,6 +162,7 @@ func (s *Survey) pickPlugins(answers Answers) ([]ComposedPlugin, []string) {
 		}
 		seen[p.ID] = true
 		for _, id := range p.Requires {
+			// Check rejects missing or unvetted dependencies, so this guard only protects catalogs that skipped Check.
 			if dep, ok := s.plugin(id); ok && dep.Vetted {
 				add(dep, p.ID)
 			}
@@ -210,13 +228,40 @@ func (s *Survey) ResolvePlugins(tool string, pluginIDs []string) PluginResolutio
 			res.Warnings = append(res.Warnings, "검수가 끝나지 않은 plugin을 뺐습니다: "+id)
 		default:
 			list = append(list, p)
-			res.Plugins = append(res.Plugins, ResolvedPlugin{ID: p.ID, Marketplace: p.Marketplace, Title: p.Title, Description: p.Description})
 		}
 	}
-	if len(list) > 0 {
-		res.InstallCommands = s.installCommands(list)
+	// Why: requires added to the catalog after the kit was saved must still install first.
+	ordered := s.withRequired(list)
+	for _, p := range ordered {
+		res.Plugins = append(res.Plugins, ResolvedPlugin{ID: p.ID, Marketplace: p.Marketplace, Title: p.Title, Description: p.Description})
+	}
+	if len(ordered) > 0 {
+		res.InstallCommands = s.installCommands(ordered)
 	}
 	return res
+}
+
+// withRequired puts the vetted plugins each entry requires before it, once each, keeping the saved order otherwise.
+func (s *Survey) withRequired(list []Plugin) []Plugin {
+	out := make([]Plugin, 0, len(list))
+	seen := map[string]bool{}
+	var add func(p Plugin)
+	add = func(p Plugin) {
+		if seen[p.ID] {
+			return
+		}
+		seen[p.ID] = true
+		for _, id := range p.Requires {
+			if dep, ok := s.plugin(id); ok && dep.Vetted {
+				add(dep)
+			}
+		}
+		out = append(out, p)
+	}
+	for _, p := range list {
+		add(p)
+	}
+	return out
 }
 
 func (c *checker) plugins() {

@@ -134,6 +134,11 @@ func TestPlugins_CapKeepsBestMax(t *testing.T) {
 	if c.Plugins[0].ID != "p00" || c.Plugins[survey.MaxPlugins-1].ID != fmt.Sprintf("p%02d", survey.MaxPlugins-1) {
 		t.Errorf("order = %v", pluginIDs(c))
 	}
+	// The cut must be visible, never silent.
+	want := fmt.Sprintf("추천 plugin이 %d개를 넘어 뺐습니다: p%02d, p%02d, p%02d", survey.MaxPlugins, survey.MaxPlugins, survey.MaxPlugins+1, survey.MaxPlugins+2)
+	if !slices.Contains(c.Warnings, want) {
+		t.Errorf("warnings = %v, want %q", c.Warnings, want)
+	}
 }
 
 func TestPlugins_OtherToolsGetNoPlugins(t *testing.T) {
@@ -142,11 +147,8 @@ func TestPlugins_OtherToolsGetNoPlugins(t *testing.T) {
 	if len(c.Plugins) != 0 || len(c.InstallCommands) != 0 {
 		t.Errorf("plugins=%v commands=%v, want none", c.Plugins, c.InstallCommands)
 	}
-	if !slices.ContainsFunc(c.Warnings, func(w string) bool { return strings.Contains(w, "plugin") }) {
-		t.Errorf("warnings = %v, want a plugin notice", c.Warnings)
-	}
-	// No match means nothing to explain.
-	if c := composeFor(t, s, "codex"); len(c.Warnings) != 0 {
+	// Warnings reach the AI tool through the remote manifest, so a skipped recommendation stays silent.
+	if len(c.Warnings) != 0 {
 		t.Errorf("warnings = %v, want none", c.Warnings)
 	}
 }
@@ -179,7 +181,7 @@ func TestPlugins_InstallCommands(t *testing.T) {
 func TestPlugins_ResolveReadsCurrentCatalog(t *testing.T) {
 	s := pluginSurvey(t, nil)
 	res := s.ResolvePlugins("claude", []string{"base", "gone", "risky", "sec-kit"})
-	if got := []string{res.Plugins[0].ID, res.Plugins[1].ID}; len(res.Plugins) != 2 || !slices.Equal(got, []string{"base", "sec-kit"}) {
+	if len(res.Plugins) != 2 || res.Plugins[0].ID != "base" || res.Plugins[1].ID != "sec-kit" {
 		t.Fatalf("plugins = %+v", res.Plugins)
 	}
 	wantWarnings := []string{"현재 설문에 없는 plugin을 뺐습니다: gone", "검수가 끝나지 않은 plugin을 뺐습니다: risky"}
@@ -195,33 +197,56 @@ func TestPlugins_ResolveReadsCurrentCatalog(t *testing.T) {
 	}
 }
 
-func TestPlugins_CheckRejectsBadCatalog(t *testing.T) {
-	cases := map[string]func(s *survey.Survey){
-		"unknown marketplace": func(s *survey.Survey) { s.Plugins[0].Marketplace = "nope" },
-		"unknown requires":    func(s *survey.Survey) { s.Plugins[1].Requires = []string{"nope"} },
-		"self requires":       func(s *survey.Survey) { s.Plugins[0].Requires = []string{"base"} },
-		"cycle": func(s *survey.Survey) {
-			s.Plugins[0].Requires = []string{"be-kit"}
-		},
-		"unvetted dependency": func(s *survey.Survey) {
-			s.Plugins[1].Requires = []string{"risky"}
-		},
-		"duplicate plugin id": func(s *survey.Survey) { s.Plugins[1].ID = "base" },
-		"unsafe plugin id":    func(s *survey.Survey) { s.Plugins[0].ID = "base; rm -rf /" },
-		"bad marketplace source": func(s *survey.Survey) {
-			s.Marketplaces[0].Source = "https://evil.example/x"
-		},
-		"no tags":          func(s *survey.Survey) { s.Plugins[0].Tags = nil },
-		"duplicate tag":    func(s *survey.Survey) { s.Plugins[0].Tags = []string{"a", "a"} },
-		"empty option tag": func(s *survey.Survey) { s.Questions[1].Options[0].Tags = []string{""} },
-		"missing title":    func(s *survey.Survey) { s.Plugins[0].Title = "" },
-		"duplicate market": func(s *survey.Survey) { s.Marketplaces[1].ID = "own" },
+// The catalog may gain a requires after a kit was saved. The saved list must still install the requirement first.
+func TestPlugins_ResolveAddsRequiredPlugins(t *testing.T) {
+	s := pluginSurvey(t, nil)
+	res := s.ResolvePlugins("claude", []string{"be-kit"})
+	if len(res.Plugins) != 2 || res.Plugins[0].ID != "base" || res.Plugins[1].ID != "be-kit" {
+		t.Fatalf("plugins = %+v, want base then be-kit", res.Plugins)
 	}
-	for name, mutate := range cases {
-		t.Run(name, func(t *testing.T) {
-			s := pluginSurvey(t, mutate)
-			if err := s.Check(); err == nil {
-				t.Errorf("Check passed, want an error")
+	want := []string{"/plugin marketplace add me/own", "/plugin install base@own", "/plugin install be-kit@own"}
+	if !slices.Equal(res.InstallCommands, want) {
+		t.Errorf("commands = %v, want %v", res.InstallCommands, want)
+	}
+}
+
+func TestPlugins_CheckRejectsBadCatalog(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(s *survey.Survey)
+		want   string // part of the error that proves the intended rule fired
+	}{
+		{"unknown marketplace", func(s *survey.Survey) { s.Plugins[0].Marketplace = "nope" }, `unknown marketplace "nope"`},
+		{"unknown requires", func(s *survey.Survey) { s.Plugins[1].Requires = []string{"nope"} }, `unknown required plugin "nope"`},
+		{"self requires", func(s *survey.Survey) { s.Plugins[0].Requires = []string{"base"} }, "requires itself"},
+		{"cycle", func(s *survey.Survey) { s.Plugins[0].Requires = []string{"be-kit"} }, "form a cycle"},
+		{"unvetted dependency", func(s *survey.Survey) { s.Plugins[1].Requires = []string{"risky"} }, `unvetted plugin "risky"`},
+		{"duplicate plugin id", func(s *survey.Survey) { s.Plugins[2].ID = "base" }, "plugins[2]: needs a unique id"},
+		{"unsafe plugin id", func(s *survey.Survey) { s.Plugins[2].ID = "fe; rm -rf /" }, "plugins[2]: needs a unique id"},
+		{"newline in plugin id", func(s *survey.Survey) { s.Plugins[2].ID = "fe\n" }, "plugins[2]: needs a unique id"},
+		{"flag-like plugin id", func(s *survey.Survey) { s.Plugins[2].ID = "-fe" }, "plugins[2]: needs a unique id"},
+		{"url source", func(s *survey.Survey) { s.Marketplaces[0].Source = "https://evil.example/x" }, "marketplaces[0]"},
+		{"three-part source", func(s *survey.Survey) { s.Marketplaces[0].Source = "a/b/c" }, "marketplaces[0]"},
+		{"newline in source", func(s *survey.Survey) { s.Marketplaces[0].Source = "a/b\n" }, "marketplaces[0]"},
+		{"flag-like source", func(s *survey.Survey) { s.Marketplaces[0].Source = "-x/y" }, "marketplaces[0]"},
+		{"unsafe marketplace id", func(s *survey.Survey) { s.Marketplaces[0].ID = "own market" }, "marketplaces[0]"},
+		{"duplicate marketplace", func(s *survey.Survey) { s.Marketplaces[1].ID = "own" }, "marketplaces[1]"},
+		{"no core", func(s *survey.Survey) { s.Plugins[0].Core = nil }, "core is required"},
+		{"core not in tags", func(s *survey.Survey) { s.Plugins[0].Core = []string{"other"} }, `core tag "other" must also be in tags`},
+		{"no tags", func(s *survey.Survey) { s.Plugins[0].Tags, s.Plugins[0].Core = nil, nil }, "tags are required"},
+		{"duplicate tag", func(s *survey.Survey) { s.Plugins[0].Tags = []string{"dev", "dev"} }, `tag "dev" is empty or listed twice`},
+		{"empty option tag", func(s *survey.Survey) { s.Questions[1].Options[0].Tags = []string{""} }, "is empty or listed twice"},
+		{"missing title", func(s *survey.Survey) { s.Plugins[0].Title = "" }, "title and description are required"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := pluginSurvey(t, tc.mutate)
+			err := s.Check()
+			if err == nil {
+				t.Fatalf("Check passed, want an error containing %q", tc.want)
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("Check error = %v, want it to contain %q", err, tc.want)
 			}
 		})
 	}

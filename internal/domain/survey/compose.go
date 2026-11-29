@@ -103,8 +103,9 @@ func (s *Survey) Compose(answers Answers) (Composition, error) {
 		Plugins: []ComposedPlugin{}, InstallCommands: []string{},
 	}
 	plugins, pluginWarnings := s.pickPlugins(answers)
-	switch {
-	case tool == ToolClaude:
+	// Why: other tools cannot install Claude Code plugins. They get empty lists and no notice,
+	// because warnings reach the AI tool through the remote manifest.
+	if tool == ToolClaude {
 		c.Warnings = append(c.Warnings, pluginWarnings...)
 		c.Plugins = plugins
 		ids := make([]string, 0, len(plugins))
@@ -114,8 +115,6 @@ func (s *Survey) Compose(answers Answers) (Composition, error) {
 		if len(plugins) > 0 {
 			c.InstallCommands = s.installCommands(s.catalogPlugins(ids))
 		}
-	case len(plugins) > 0:
-		c.Warnings = append(c.Warnings, "Claude Code가 아닌 도구라서 plugin 추천을 건너뛰었습니다.")
 	}
 	for _, f := range s.Fragments {
 		if reasons, ok := set[f.ID]; ok {
