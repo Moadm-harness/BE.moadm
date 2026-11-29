@@ -43,6 +43,7 @@ func TestAC02_Login_IssuesJWT(t *testing.T) {
 	e := newEnv(t)
 	email := uniqueEmail()
 	expectStatus(t, e.signup(email, testPassword), http.StatusCreated)
+	expectStatus(t, e.verifyEmail(email), http.StatusOK)
 	r := e.login(email, testPassword)
 	expectStatus(t, r, http.StatusOK)
 	var body struct {

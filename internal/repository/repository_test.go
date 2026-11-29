@@ -241,3 +241,65 @@ func TestQR03_AccountKeyRepository_ReplaceAndDelete(t *testing.T) {
 		}
 	}
 }
+
+func TestVerification_ReplaceKeepsOnlyOneToken(t *testing.T) {
+	db := openDB(t)
+	accounts := repository.NewAccountRepository(db)
+	repo := repository.NewVerificationRepository(db)
+	ctx := context.Background()
+	a := createAccount(t, accounts, accountID(1), "v1@example.com")
+
+	if err := repo.Replace(ctx, a.ID, "hash-1", baseTime, baseTime.Add(time.Hour)); err != nil {
+		t.Fatalf("Replace(1): %v", err)
+	}
+	later := baseTime.Add(time.Minute)
+	if err := repo.Replace(ctx, a.ID, "hash-2", later, later.Add(time.Hour)); err != nil {
+		t.Fatalf("Replace(2): %v", err)
+	}
+	if err := repo.Consume(ctx, "hash-1", baseTime); !errors.Is(err, account.ErrInvalidVerificationToken) {
+		t.Errorf("Consume(old) = %v, want ErrInvalidVerificationToken", err)
+	}
+	got, ok, err := repo.LatestCreatedAt(ctx, a.ID)
+	if err != nil || !ok || !got.Equal(later) {
+		t.Errorf("LatestCreatedAt = %v, %v, %v; want %v, true, nil", got, ok, err, later)
+	}
+}
+
+func TestVerification_Consume(t *testing.T) {
+	db := openDB(t)
+	accounts := repository.NewAccountRepository(db)
+	repo := repository.NewVerificationRepository(db)
+	ctx := context.Background()
+	a := createAccount(t, accounts, accountID(2), "v2@example.com")
+	if err := repo.Replace(ctx, a.ID, "hash-ok", baseTime, baseTime.Add(time.Hour)); err != nil {
+		t.Fatalf("Replace: %v", err)
+	}
+
+	t.Run("expired_token_is_rejected_and_account_stays_unverified", func(t *testing.T) {
+		if err := repo.Consume(ctx, "hash-ok", baseTime.Add(time.Hour)); !errors.Is(err, account.ErrInvalidVerificationToken) {
+			t.Fatalf("Consume(expired) = %v, want ErrInvalidVerificationToken", err)
+		}
+		got, err := accounts.FindByEmail(ctx, a.Email)
+		if err != nil || got.Verified() {
+			t.Errorf("after an expired consume: verified=%v err=%v, want unverified", got.Verified(), err)
+		}
+	})
+	t.Run("unknown_token", func(t *testing.T) {
+		if err := repo.Consume(ctx, "nope", baseTime); !errors.Is(err, account.ErrInvalidVerificationToken) {
+			t.Errorf("Consume(unknown) = %v, want ErrInvalidVerificationToken", err)
+		}
+	})
+	t.Run("valid_token_verifies_once", func(t *testing.T) {
+		at := baseTime.Add(10 * time.Minute)
+		if err := repo.Consume(ctx, "hash-ok", at); err != nil {
+			t.Fatalf("Consume: %v", err)
+		}
+		got, err := accounts.FindByEmail(ctx, a.Email)
+		if err != nil || !got.Verified() || !got.EmailVerifiedAt.Equal(at) {
+			t.Errorf("after consume: %+v err=%v, want verified at %v", got, err, at)
+		}
+		if err := repo.Consume(ctx, "hash-ok", at); !errors.Is(err, account.ErrInvalidVerificationToken) {
+			t.Errorf("second Consume = %v, want ErrInvalidVerificationToken", err)
+		}
+	})
+}

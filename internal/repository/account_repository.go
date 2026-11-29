@@ -38,9 +38,10 @@ func (r *AccountRepository) Create(ctx context.Context, a account.Account) error
 func (r *AccountRepository) FindByEmail(ctx context.Context, email string) (account.Account, error) {
 	var a account.Account
 	var created string
+	var verified sql.NullString
 	err := r.db.QueryRowContext(ctx,
-		`SELECT id, email, password_hash, created_at FROM accounts WHERE email = ?`, email).
-		Scan(&a.ID, &a.Email, &a.PasswordHash, &created)
+		`SELECT id, email, password_hash, created_at, email_verified_at FROM accounts WHERE email = ?`, email).
+		Scan(&a.ID, &a.Email, &a.PasswordHash, &created, &verified)
 	if errors.Is(err, sql.ErrNoRows) {
 		return account.Account{}, account.ErrNotFound
 	}
@@ -49,6 +50,11 @@ func (r *AccountRepository) FindByEmail(ctx context.Context, email string) (acco
 	}
 	if a.CreatedAt, err = parseTime("accounts.created_at", created); err != nil {
 		return account.Account{}, err
+	}
+	if verified.Valid {
+		if a.EmailVerifiedAt, err = parseTime("accounts.email_verified_at", verified.String); err != nil {
+			return account.Account{}, err
+		}
 	}
 	return a, nil
 }

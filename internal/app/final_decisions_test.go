@@ -147,6 +147,7 @@ func TestFD02_Login_CacheControlNoStore(t *testing.T) {
 	e := newEnv(t)
 	email := uniqueEmail()
 	expectStatus(t, e.signup(email, testPassword), http.StatusCreated)
+	expectStatus(t, e.verifyEmail(email), http.StatusOK)
 	r := e.login(email, testPassword)
 	expectStatus(t, r, http.StatusOK)
 	if got := r.Header.Get("Cache-Control"); got != "no-store" {

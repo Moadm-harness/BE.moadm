@@ -25,12 +25,14 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/app"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/hash"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/mail"
 )
 
 const (
 	testJWTSecret = "test-jwt-secret-0123456789abcdef-0123456789"
 	testKeySecret = "test-key-secret-abcdef0123456789-abcdef0123"
 	testBaseURL   = "http://kit.test"
+	testFEURL     = "http://fe.test"
 	testPassword  = "password-1234"
 	catalogV1     = "catalog_v1.json"
 	catalogV2     = "catalog_v2.json"
@@ -106,13 +108,60 @@ func withLogs(w io.Writer) envOption {
 	return func(o *envOptions) { o.logs = w }
 }
 
+// fakeMailer records mail instead of sending it, so a test can read the verification link.
+type fakeMailer struct {
+	mu   sync.Mutex
+	msgs []mail.Message
+	err  error
+}
+
+func (m *fakeMailer) Send(_ context.Context, msg mail.Message) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return m.err
+	}
+	m.msgs = append(m.msgs, msg)
+	return nil
+}
+
+func (m *fakeMailer) sent() []mail.Message {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]mail.Message(nil), m.msgs...)
+}
+
+func (m *fakeMailer) failWith(err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.err = err
+}
+
+// tokenFor returns the verification token in the newest mail to the address.
+func (m *fakeMailer) tokenFor(to string) string {
+	msgs := m.sent()
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].To != to {
+			continue
+		}
+		_, rest, ok := strings.Cut(msgs[i].Body, "?token=")
+		if !ok {
+			return ""
+		}
+		token, _, _ := strings.Cut(rest, "\n")
+		return token
+	}
+	return ""
+}
+
 type testEnv struct {
-	t     *testing.T
-	db    *sql.DB
-	clock *fakeClock
-	cfg   app.Config
-	opts  app.Options
-	h     http.Handler
+	t      *testing.T
+	db     *sql.DB
+	clock  *fakeClock
+	cfg    app.Config
+	opts   app.Options
+	h      http.Handler
+	mailer *fakeMailer
 }
 
 func loadCatalog(t *testing.T, name string) *survey.Survey {
@@ -147,7 +196,7 @@ func newEnv(t *testing.T, options ...envOption) *testEnv {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 
-	e := &testEnv{t: t, db: db, clock: &fakeClock{now: startTime}}
+	e := &testEnv{t: t, db: db, clock: &fakeClock{now: startTime}, mailer: &fakeMailer{}}
 	e.cfg = app.Config{
 		Port:                8080,
 		DBPath:              dbPath,
@@ -155,6 +204,7 @@ func newEnv(t *testing.T, options ...envOption) *testEnv {
 		KeyEncryptionSecret: testKeySecret,
 		PublicBaseURL:       testBaseURL,
 		CORSAllowedOrigins:  o.cors,
+		FEBaseURL:           testFEURL,
 	}
 	e.opts = app.Options{
 		Survey:          loadCatalog(t, catalogV1),
@@ -165,6 +215,7 @@ func newEnv(t *testing.T, options ...envOption) *testEnv {
 		Rand:            rand.Reader,
 		Logger:          slog.New(slog.NewTextHandler(o.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		MigrationsFS:    app.EmbeddedMigrations(),
+		Mailer:          e.mailer,
 	}
 	e.h = app.NewHandler(e.cfg, db, e.opts)
 	if e.h == nil {
@@ -289,6 +340,12 @@ func (e *testEnv) login(email, password string) *response {
 	return e.do(http.MethodPost, "/v1/auth/login", "", map[string]string{"email": email, "password": password})
 }
 
+// verifyEmail opens the link of the newest verification mail sent to email, through the real endpoint.
+func (e *testEnv) verifyEmail(email string) *response {
+	e.t.Helper()
+	return e.do(http.MethodPost, "/v1/auth/verify-email", "", map[string]string{"token": e.mailer.tokenFor(email)})
+}
+
 func (e *testEnv) newAccount() account {
 	e.t.Helper()
 	email := uniqueEmail()
@@ -298,6 +355,7 @@ func (e *testEnv) newAccount() account {
 		AccountID string `json:"accountId"`
 	}
 	r.decode(e.t, &created)
+	expectStatus(e.t, e.verifyEmail(email), http.StatusOK)
 	l := e.login(email, testPassword)
 	expectStatus(e.t, l, http.StatusOK)
 	var tok struct {

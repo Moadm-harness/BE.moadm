@@ -19,6 +19,12 @@ type AccessToken struct {
 	ExpiresIn time.Duration
 }
 
+// VerificationSender mails an account its email verification link.
+type VerificationSender interface {
+	// Deliver reports whether the mail was sent. It never returns an error.
+	Deliver(ctx context.Context, a account.Account) bool
+}
+
 // AuthUsecase signs accounts up, logs them in, and checks access tokens.
 type AuthUsecase struct {
 	accounts AccountRepository
@@ -26,28 +32,36 @@ type AuthUsecase struct {
 	tokens   *token.JWT
 	clock    clock.Clock
 	rand     io.Reader
+	verifier VerificationSender
 }
 
 // NewAuthUsecase returns an AuthUsecase.
-func NewAuthUsecase(accounts AccountRepository, hasher *hash.Hasher, tokens *token.JWT, c clock.Clock, rand io.Reader) *AuthUsecase {
-	return &AuthUsecase{accounts: accounts, hasher: hasher, tokens: tokens, clock: c, rand: rand}
+func NewAuthUsecase(accounts AccountRepository, hasher *hash.Hasher, tokens *token.JWT, c clock.Clock, rand io.Reader, verifier VerificationSender) *AuthUsecase {
+	return &AuthUsecase{accounts: accounts, hasher: hasher, tokens: tokens, clock: c, rand: rand, verifier: verifier}
 }
 
-// Signup creates an account that stores only the bcrypt hash of password.
-func (u *AuthUsecase) Signup(ctx context.Context, email account.Email, password account.Password) (account.Account, error) {
+// SignupResult is a new account and whether its verification mail went out.
+type SignupResult struct {
+	Account               account.Account
+	VerificationEmailSent bool
+}
+
+// Signup creates an account that stores only the bcrypt hash of password, then mails the verification link.
+// Why: a mail failure does not fail the signup. The email is already taken, so a retry would only give EMAIL_ALREADY_EXISTS.
+func (u *AuthUsecase) Signup(ctx context.Context, email account.Email, password account.Password) (SignupResult, error) {
 	hashed, err := u.hasher.Hash(ctx, password.String())
 	if err != nil {
-		return account.Account{}, hashingError(err)
+		return SignupResult{}, hashingError(err)
 	}
 	id, err := token.NewUUID(u.rand)
 	if err != nil {
-		return account.Account{}, fmt.Errorf("계정 ID 생성 실패: %w", err)
+		return SignupResult{}, fmt.Errorf("계정 ID 생성 실패: %w", err)
 	}
 	a := account.Account{ID: id, Email: email.String(), PasswordHash: hashed, CreatedAt: u.clock.Now()}
 	if err := u.accounts.Create(ctx, a); err != nil {
-		return account.Account{}, fmt.Errorf("계정 저장 실패: %w", err)
+		return SignupResult{}, fmt.Errorf("계정 저장 실패: %w", err)
 	}
-	return a, nil
+	return SignupResult{Account: a, VerificationEmailSent: u.verifier.Deliver(ctx, a)}, nil
 }
 
 // Login checks the credentials and issues an access token. Every failure gives ErrInvalidCredentials.
@@ -71,6 +85,10 @@ func (u *AuthUsecase) Login(ctx context.Context, rawEmail, rawPassword string) (
 	}
 	if !ok {
 		return AccessToken{}, ErrInvalidCredentials
+	}
+	// Why: checked only after the password matched, so this answer never reveals whether an email is registered.
+	if !a.Verified() {
+		return AccessToken{}, ErrEmailNotVerified
 	}
 	signed, err := u.tokens.Issue(a.ID, u.clock.Now())
 	if err != nil {
