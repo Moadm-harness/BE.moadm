@@ -31,9 +31,11 @@ type KeyStatus struct {
 
 // Manifest is a kit as an AI tool reads it, resolved through the current catalog.
 type Manifest struct {
-	Kit       kit.Kit
-	Fragments []survey.ResolvedFragment
-	Warnings  []string
+	Kit             kit.Kit
+	Fragments       []survey.ResolvedFragment
+	Plugins         []survey.ResolvedPlugin
+	InstallCommands []string
+	Warnings        []string
 }
 
 // ConnectionUsecase manages account keys and serves kits to AI tools that hold a key.
@@ -118,7 +120,7 @@ func (u *ConnectionUsecase) AuthenticateKey(ctx context.Context, raw string) (st
 	return id, nil
 }
 
-// Remote returns the kit manifest. Fragment content comes from the current catalog; rules are not run again.
+// Remote returns the kit manifest. Fragment and plugin content comes from the current catalog; rules and tag matching are not run again.
 func (u *ConnectionUsecase) Remote(ctx context.Context, accountID, kitID string) (Manifest, error) {
 	k, err := u.kits.FindByIDAndAccount(ctx, kitID, accountID)
 	if err != nil {
@@ -129,8 +131,13 @@ func (u *ConnectionUsecase) Remote(ctx context.Context, accountID, kitID string)
 		ids = append(ids, f.ID)
 	}
 	res := u.survey.Resolve(k.Composition.Tool, k.Composition.SurveyVersion, ids)
-	warnings := append(append([]string{}, k.Composition.Warnings...), res.Warnings...)
-	return Manifest{Kit: k, Fragments: res.Fragments, Warnings: warnings}, nil
+	pluginIDs := make([]string, 0, len(k.Composition.Plugins))
+	for _, p := range k.Composition.Plugins {
+		pluginIDs = append(pluginIDs, p.ID)
+	}
+	plugins := u.survey.ResolvePlugins(k.Composition.Tool, pluginIDs)
+	warnings := append(append(append([]string{}, k.Composition.Warnings...), res.Warnings...), plugins.Warnings...)
+	return Manifest{Kit: k, Fragments: res.Fragments, Plugins: plugins.Plugins, InstallCommands: plugins.InstallCommands, Warnings: warnings}, nil
 }
 
 func (u *ConnectionUsecase) newKey(accountID string) (account.Key, string, error) {

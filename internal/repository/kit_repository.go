@@ -166,6 +166,18 @@ type snapshot struct {
 	Fragments     []snapshotFragment `json:"fragments"`
 	AppliedRules  []snapshotRule     `json:"appliedRules"`
 	Warnings      []string           `json:"warnings"`
+	// Why: kits saved before plugin matching have no plugins key. It decodes to an empty list, so the schema version stays 1.
+	Plugins         []snapshotPlugin `json:"plugins"`
+	InstallCommands []string         `json:"installCommands"`
+}
+
+type snapshotPlugin struct {
+	ID          string   `json:"id"`
+	Marketplace string   `json:"marketplace"`
+	Title       string   `json:"title"`
+	Description string   `json:"description"`
+	Matched     []string `json:"matched"`
+	RequiredBy  string   `json:"requiredBy,omitempty"`
 }
 
 type snapshotFragment struct {
@@ -193,7 +205,11 @@ func encodeContent(answers survey.Answers, c survey.Composition) (string, string
 	if err != nil {
 		return "", "", fmt.Errorf("encode answers: %w", err)
 	}
-	snap := snapshot{SchemaVersion: snapshotSchemaVersion, Fragments: []snapshotFragment{}, AppliedRules: []snapshotRule{}, Warnings: append([]string{}, c.Warnings...)}
+	snap := snapshot{SchemaVersion: snapshotSchemaVersion, Fragments: []snapshotFragment{}, AppliedRules: []snapshotRule{}, Warnings: append([]string{}, c.Warnings...),
+		Plugins: []snapshotPlugin{}, InstallCommands: append([]string{}, c.InstallCommands...)}
+	for _, p := range c.Plugins {
+		snap.Plugins = append(snap.Plugins, snapshotPlugin{ID: p.ID, Marketplace: p.Marketplace, Title: p.Title, Description: p.Description, Matched: append([]string{}, p.Matched...), RequiredBy: p.RequiredBy})
+	}
 	for _, f := range c.Fragments {
 		sf := snapshotFragment{ID: f.ID, Category: f.Category, Name: f.Name, Description: f.Description, Mode: f.Mode, Reasons: []snapshotReason{}}
 		for _, r := range f.Reasons {
@@ -235,5 +251,10 @@ func decodeSnapshot(data string, c *survey.Composition) error {
 		c.AppliedRules = append(c.AppliedRules, survey.AppliedRule(r))
 	}
 	c.Warnings = append([]string{}, snap.Warnings...)
+	c.Plugins = make([]survey.ComposedPlugin, 0, len(snap.Plugins))
+	for _, p := range snap.Plugins {
+		c.Plugins = append(c.Plugins, survey.ComposedPlugin{ID: p.ID, Marketplace: p.Marketplace, Title: p.Title, Description: p.Description, Matched: append([]string{}, p.Matched...), RequiredBy: p.RequiredBy})
+	}
+	c.InstallCommands = append([]string{}, snap.InstallCommands...)
 	return nil
 }
