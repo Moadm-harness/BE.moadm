@@ -74,6 +74,9 @@ func Run(ctx context.Context, args []string, d Deps) int {
 
 // Why: one conversion for this channel; the vault errors carry the guidance, only the name placeholder is filled in.
 func message(err error, name string) string {
+	if msg := prompt.Message(err); msg != "" {
+		return msg
+	}
 	msg := err.Error()
 	if name != "" {
 		msg = strings.ReplaceAll(msg, namePlace, name)

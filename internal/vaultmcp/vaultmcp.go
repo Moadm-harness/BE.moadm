@@ -12,6 +12,7 @@ import (
 
 	"github.com/Moadm-harness/BE.moadm/internal/access"
 	"github.com/Moadm-harness/BE.moadm/internal/contract"
+	"github.com/Moadm-harness/BE.moadm/internal/prompt"
 	"github.com/Moadm-harness/BE.moadm/internal/vault"
 )
 
@@ -252,6 +253,9 @@ func (s *Server) getSecret(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 func toolMessage(err error, name string) string {
 	if err == nil {
 		return "요청을 처리하지 못했습니다"
+	}
+	if msg := prompt.Message(err); msg != "" {
+		return msg
 	}
 	msg := err.Error()
 	if name != "" {
