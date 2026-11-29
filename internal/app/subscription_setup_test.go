@@ -246,7 +246,6 @@ func TestSubEC24_NewHandler_RejectsInvalidPaddleSettings(t *testing.T) {
 		mutate func(*app.Config)
 		named  []string
 	}{
-		{"empty_webhook_secret", func(c *app.Config) { c.PaddleWebhookSecret = "" }, []string{"PaddleWebhookSecret", envPaddleHookKey}},
 		{"empty_monthly_price", func(c *app.Config) { c.PaddlePriceIDMonthly = "" }, []string{"PaddlePriceIDMonthly", envMonthlyPrice}},
 		{"empty_yearly_price", func(c *app.Config) { c.PaddlePriceIDYearly = "" }, []string{"PaddlePriceIDYearly", envYearlyPrice}},
 		{"same_price_ids", func(c *app.Config) { c.PaddlePriceIDYearly = c.PaddlePriceIDMonthly }, []string{"PaddlePriceID", "MOADM_PADDLE_PRICE_ID"}},

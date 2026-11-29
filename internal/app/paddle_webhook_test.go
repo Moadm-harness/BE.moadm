@@ -91,12 +91,17 @@ func TestSubEC06_Webhook_BadSignatureIs401(t *testing.T) {
 			}
 		})
 	}
-	t.Run("new_handler_rejects_empty_webhook_secret", func(t *testing.T) {
+	t.Run("empty_webhook_secret_turns_the_webhook_off", func(t *testing.T) {
 		e := newEnv(t)
-		cfg := e.cfg
-		cfg.PaddleWebhookSecret = ""
-		if _, panicked := panicMessage(func() { app.NewHandler(cfg, e.db, e.opts) }); !panicked {
-			t.Error("NewHandler accepted an empty webhook secret, want a panic")
+		acc := e.newAccountWithoutSubscription()
+		off := e.variant("", func(c *app.Config) { c.PaddleWebhookSecret = "" })
+		body := paddleEvent("evt_1", "subscription.created", paddleStart, subscriptionData("sub_1", acc.ID, "active", testMonthlyPrice))
+		expectError(t, off.postWebhook(body, paddleSignature("", now, body)), http.StatusServiceUnavailable, "SUBSCRIPTION_DISABLED")
+		if n := off.count(`SELECT COUNT(*) FROM webhook_events`); n != 0 {
+			t.Errorf("webhook_events rows = %d, want 0", n)
+		}
+		if n := off.count(`SELECT COUNT(*) FROM subscriptions`); n != 0 {
+			t.Errorf("subscriptions rows = %d, want 0", n)
 		}
 	})
 }

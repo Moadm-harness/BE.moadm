@@ -54,13 +54,14 @@ func newRouter(rt routes, log *slog.Logger) http.Handler {
 	mux.Handle("POST /mcp", mcp)
 	mux.Handle("GET /mcp", mcp)
 	mux.Handle("POST /vault/mcp", middleware.NoStore(rt.requireKey(rt.vaultMCP)))
-	mux.HandleFunc("GET /v1/plans", rt.subscription.Plans)
-	mux.Handle("GET /v1/subscription", jwt(rt.subscription.Get))
-	mux.Handle("PATCH /v1/subscription", jwt(rt.subscription.ChangeInterval))
-	mux.Handle("POST /v1/subscription/cancellation", jwt(rt.subscription.ScheduleCancellation))
-	mux.Handle("DELETE /v1/subscription/cancellation", jwt(rt.subscription.RemoveCancellation))
-	mux.Handle("GET /v1/entitlements", jwt(rt.subscription.Entitlements))
-	mux.HandleFunc("POST /v1/webhooks/paddle", rt.webhook.Receive)
+	sub := newSubscriptionRoutes(rt.subscription, rt.webhook, log)
+	mux.HandleFunc("GET /v1/plans", sub.plans)
+	mux.Handle("GET /v1/subscription", jwt(sub.get))
+	mux.Handle("PATCH /v1/subscription", jwt(sub.changeInterval))
+	mux.Handle("POST /v1/subscription/cancellation", jwt(sub.scheduleCancellation))
+	mux.Handle("DELETE /v1/subscription/cancellation", jwt(sub.removeCancellation))
+	mux.Handle("GET /v1/entitlements", jwt(sub.entitlements))
+	mux.HandleFunc("POST /v1/webhooks/paddle", sub.webhook)
 	return jsonFallback(mux, log)
 }
 
@@ -83,6 +84,35 @@ func mcpRoute(h http.Handler, requireKey func(http.Handler) http.Handler, log *s
 		}
 		guarded.ServeHTTP(w, r)
 	})
+}
+
+type subscriptionRoutes struct {
+	plans                http.HandlerFunc
+	get                  http.HandlerFunc
+	changeInterval       http.HandlerFunc
+	scheduleCancellation http.HandlerFunc
+	removeCancellation   http.HandlerFunc
+	entitlements         http.HandlerFunc
+	webhook              http.HandlerFunc
+}
+
+// Why: with the subscription feature off the routes stay registered and answer 503, and the JWT routes still answer 401 first.
+func newSubscriptionRoutes(s *rest.SubscriptionHandler, hook *rest.PaddleWebhookHandler, log *slog.Logger) subscriptionRoutes {
+	if s == nil || hook == nil {
+		off := func(w http.ResponseWriter, r *http.Request) {
+			httpx.RespondError(w, r, log, httpx.ErrSubscriptionDisabled)
+		}
+		return subscriptionRoutes{off, off, off, off, off, off, off}
+	}
+	return subscriptionRoutes{
+		plans:                s.Plans,
+		get:                  s.Get,
+		changeInterval:       s.ChangeInterval,
+		scheduleCancellation: s.ScheduleCancellation,
+		removeCancellation:   s.RemoveCancellation,
+		entitlements:         s.Entitlements,
+		webhook:              hook.Receive,
+	}
 }
 
 // Why: a "/" catch-all would turn every 405 into 404, so the mux's own 404/405 answer is rewritten as JSON instead.

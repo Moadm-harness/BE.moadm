@@ -20,6 +20,7 @@ var (
 	ErrSubscriptionRequired         = errors.New("subscription required")
 	ErrSubscriptionCheckUnavailable = errors.New("subscription check unavailable")
 	ErrSaaSInfoDisabled             = errors.New("saas info disabled")
+	ErrSubscriptionDisabled         = errors.New("subscription disabled")
 )
 
 const retryAfterSeconds = "5"
@@ -69,6 +70,7 @@ var errorTable = []struct {
 	{subscription.ErrSameInterval, errorSpec{http.StatusConflict, "SAME_INTERVAL", "지금과 같은 결제 주기입니다."}},
 	{subscription.ErrNotChangeable, errorSpec{http.StatusConflict, "SUBSCRIPTION_NOT_CHANGEABLE", "예약된 변경이 있거나 결제가 밀린 구독은 결제 주기를 바꿀 수 없습니다."}},
 	{usecase.ErrPaymentProvider, errorSpec{http.StatusBadGateway, "PAYMENT_PROVIDER_ERROR", "결제 서비스 요청이 실패했습니다. 잠시 후에 다시 시도하십시오."}},
+	{ErrSubscriptionDisabled, errorSpec{http.StatusServiceUnavailable, "SUBSCRIPTION_DISABLED", "이 서버에서는 구독 기능을 쓸 수 없습니다."}},
 }
 
 func lookupError(err error) (errorSpec, bool) {

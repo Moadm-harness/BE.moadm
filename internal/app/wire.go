@@ -66,17 +66,6 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 	if err != nil {
 		panic(fmt.Sprintf("app: %v", err))
 	}
-	if err := checkPaddleSettings(cfg); err != nil {
-		panic(fmt.Sprintf("app: %v", err))
-	}
-	gateway := opts.PaddleGateway
-	if gateway == nil {
-		g, err := paddle.NewGateway(cfg.PaddleAPIKey, cfg.PaddleAPIBaseURL())
-		if err != nil {
-			panic(fmt.Sprintf("app: %v", err))
-		}
-		gateway = g
-	}
 
 	mailer := opts.Mailer
 	if mailer == nil {
@@ -88,8 +77,7 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 	verifyUsecase := usecase.NewEmailVerificationUsecase(accounts, repository.NewVerificationRepository(db), mailer, cfg.FEBaseURL, opts.Clock, opts.Rand, log)
 	authUsecase := usecase.NewAuthUsecase(accounts, hasher, token.NewJWT(cfg.JWTSecret), opts.Clock, opts.Rand, verifyUsecase)
 	connUsecase := usecase.NewConnectionUsecase(kits, repository.NewAccountKeyRepository(db), opts.Survey, keyCipher, opts.Clock, opts.Rand)
-	catalog := subscription.NewCatalog(cfg.PaddlePriceIDMonthly, cfg.PaddlePriceIDYearly)
-	subsUsecase := usecase.NewSubscriptionUsecase(repository.NewSubscriptionRepository(db), gateway, catalog, opts.Clock, opts.Rand)
+	subscriptionAPI, webhook, requireAIKit := newSubscription(cfg, db, opts)
 
 	h := newRouter(routes{
 		auth:       rest.NewAuthHandler(authUsecase, verifyUsecase, log),
@@ -102,9 +90,9 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 		requireKey: middleware.RequireAccountKey(connUsecase, log),
 		mcp:        opts.MCP,
 
-		subscription: rest.NewSubscriptionHandler(subsUsecase, log),
-		webhook:      rest.NewPaddleWebhookHandler(subsUsecase, paddle.NewWebhookVerifier(cfg.PaddleWebhookSecret), log),
-		requireAIKit: middleware.RequireEntitlement(subsUsecase, subscription.ProductAIKit, log),
+		subscription: subscriptionAPI,
+		webhook:      webhook,
+		requireAIKit: requireAIKit,
 	}, log)
 	h = middleware.CORS(cfg.CORSAllowedOrigins)(h)
 	h = middleware.SecurityHeaders(h)
@@ -156,11 +144,33 @@ func (o Options) withDefaults() Options {
 	return o
 }
 
-// Why: the SDK accepts an empty webhook secret, and anyone can sign with it, so a Config that skipped LoadConfig is refused too.
+// Why: without a webhook secret nothing Paddle-related is built, so the subscription routes answer 503 and the kit APIs skip the check.
+func newSubscription(cfg Config, db *sql.DB, opts Options) (*rest.SubscriptionHandler, *rest.PaddleWebhookHandler, func(http.Handler) http.Handler) {
+	if !cfg.SubscriptionEnabled() {
+		return nil, nil, func(next http.Handler) http.Handler { return next }
+	}
+	if err := checkPaddleSettings(cfg); err != nil {
+		panic(fmt.Sprintf("app: %v", err))
+	}
+	gateway := opts.PaddleGateway
+	if gateway == nil {
+		g, err := paddle.NewGateway(cfg.PaddleAPIKey, cfg.PaddleAPIBaseURL())
+		if err != nil {
+			panic(fmt.Sprintf("app: %v", err))
+		}
+		gateway = g
+	}
+	log := opts.Logger
+	catalog := subscription.NewCatalog(cfg.PaddlePriceIDMonthly, cfg.PaddlePriceIDYearly)
+	subs := usecase.NewSubscriptionUsecase(repository.NewSubscriptionRepository(db), gateway, catalog, opts.Clock, opts.Rand)
+	return rest.NewSubscriptionHandler(subs, log),
+		rest.NewPaddleWebhookHandler(subs, paddle.NewWebhookVerifier(cfg.PaddleWebhookSecret), log),
+		middleware.RequireEntitlement(subs, subscription.ProductAIKit, log)
+}
+
+// Why: a Config that skipped LoadConfig is checked too, so the subscription feature never runs with missing or equal price IDs.
 func checkPaddleSettings(cfg Config) error {
 	switch {
-	case cfg.PaddleWebhookSecret == "":
-		return errors.New("PaddleWebhookSecret is required")
 	case cfg.PaddlePriceIDMonthly == "":
 		return errors.New("PaddlePriceIDMonthly is required")
 	case cfg.PaddlePriceIDYearly == "":

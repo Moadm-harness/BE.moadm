@@ -76,6 +76,9 @@ func run(logger *slog.Logger) error {
 	if err := mountSaaSInfo(ctx, cfg, db, providers, logger, &opts); err != nil {
 		return err
 	}
+	if !cfg.SubscriptionEnabled() {
+		logger.Info("subscription disabled; subscription APIs answer 503 and kit APIs skip the subscription check until MOADM_PADDLE_WEBHOOK_SECRET is set")
+	}
 
 	srv := &http.Server{
 		Addr:              ":" + strconv.Itoa(cfg.Port),
