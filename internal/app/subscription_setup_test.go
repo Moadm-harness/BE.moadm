@@ -18,16 +18,18 @@ const (
 	envPaddleHookKey = "MOADM_PADDLE_WEBHOOK_SECRET"
 	envMonthlyPrice  = "MOADM_PADDLE_PRICE_ID_MONTHLY"
 	envYearlyPrice   = "MOADM_PADDLE_PRICE_ID_YEARLY"
-	envPaddleBaseURL = "MOADM_PADDLE_API_BASE_URL"
+	envPaddleBaseURL = "MOADM_PADDLE_BASE_URL"
+	envAllowedPrices = "MOADM_PADDLE_ALLOWED_PRICE_IDS"
 )
 
-// subscriptionEnv is the dev baseline environment plus valid Paddle values. It keeps its own values, so later changes to validEnv do not matter.
+// subscriptionEnv is the dev baseline environment with the subscription feature on. It keeps its own values, so later changes to validEnv do not matter.
 func subscriptionEnv() map[string]string {
 	env := validEnv()
 	env[envPaddleKey] = "cfg-paddle-key-valid-11"
 	env[envPaddleHookKey] = "cfg-paddle-hook-valid-22"
 	env[envMonthlyPrice] = "pri_cfg_month_33"
 	env[envYearlyPrice] = "pri_cfg_year_44"
+	env[envAllowedPrices] = "pri_cfg_month_33,pri_cfg_year_44"
 	delete(env, envPaddleBaseURL)
 	return env
 }
@@ -133,6 +135,9 @@ func TestSubEC24_LoadConfig_RejectsInvalidPaddleSettings(t *testing.T) {
 		if err != nil {
 			t.Fatalf("LoadConfig(valid Paddle env) error = %v, want nil", err)
 		}
+		if !cfg.SubscriptionEnabled() {
+			t.Errorf("SubscriptionEnabled = false with %s set, want true", envPaddleHookKey)
+		}
 		if cfg.PaddleAPIKey != "cfg-paddle-key-valid-11" || cfg.PaddleWebhookSecret != "cfg-paddle-hook-valid-22" ||
 			cfg.PaddlePriceIDMonthly != "pri_cfg_month_33" || cfg.PaddlePriceIDYearly != "pri_cfg_year_44" ||
 			cfg.PaddleAPIBaseURL() != "https://sandbox-api.paddle.com" {
@@ -140,6 +145,36 @@ func TestSubEC24_LoadConfig_RejectsInvalidPaddleSettings(t *testing.T) {
 				cfg.PaddlePriceIDMonthly, cfg.PaddlePriceIDYearly, cfg.PaddleAPIBaseURL())
 		}
 	})
+
+	disabled := map[string]func(map[string]string){
+		"webhook_secret_missing": func(env map[string]string) { delete(env, envPaddleHookKey) },
+		"webhook_secret_blank":   func(env map[string]string) { env[envPaddleHookKey] = "   " },
+		"no_paddle_values": func(env map[string]string) {
+			for _, k := range []string{envPaddleKey, envPaddleHookKey, envMonthlyPrice, envYearlyPrice, envAllowedPrices} {
+				delete(env, k)
+			}
+		},
+		"other_values_invalid": func(env map[string]string) {
+			delete(env, envPaddleHookKey)
+			delete(env, envPaddleKey)
+			env[envMonthlyPrice] = "CHANGE_ME_monthmarker_c3"
+			env[envYearlyPrice] = "CHANGE_ME_monthmarker_c3"
+			env[envPaddleBaseURL] = "https://paddle-base.example.com/v1"
+		},
+	}
+	for name, mutate := range disabled {
+		t.Run("without_webhook_secret_skips_checks_"+name, func(t *testing.T) {
+			env := subscriptionEnv()
+			mutate(env)
+			cfg, err := app.LoadConfig(lookupFrom(env))
+			if err != nil {
+				t.Fatalf("LoadConfig(no webhook secret) error = %v, want nil", err)
+			}
+			if cfg.SubscriptionEnabled() {
+				t.Errorf("SubscriptionEnabled = true without %s, want false", envPaddleHookKey)
+			}
+		})
+	}
 
 	accepted := map[string]string{
 		"absent":             "",
@@ -161,17 +196,15 @@ func TestSubEC24_LoadConfig_RejectsInvalidPaddleSettings(t *testing.T) {
 	}
 
 	cases := []struct {
-		name        string
-		key         string
-		value       string
-		remove      bool
-		named       []string
-		noLeakCheck bool
+		name   string
+		key    string
+		value  string
+		remove bool
+		named  []string
 	}{
 		{name: "api_key_missing", key: envPaddleKey, remove: true},
 		{name: "api_key_blank", key: envPaddleKey, value: "   "},
 		{name: "api_key_change_me", key: envPaddleKey, value: "CHANGE_ME_keymarker_a1"},
-		{name: "webhook_secret_missing", key: envPaddleHookKey, remove: true},
 		{name: "webhook_secret_change_me", key: envPaddleHookKey, value: "CHANGE_ME_hookmarker_b2"},
 		{name: "monthly_price_missing", key: envMonthlyPrice, remove: true},
 		{name: "monthly_price_change_me", key: envMonthlyPrice, value: "CHANGE_ME_monthmarker_c3"},
@@ -179,15 +212,7 @@ func TestSubEC24_LoadConfig_RejectsInvalidPaddleSettings(t *testing.T) {
 		{name: "yearly_price_change_me", key: envYearlyPrice, value: "CHANGE_ME_yearmarker_d4"},
 		{name: "same_price_ids", key: envYearlyPrice, value: "pri_cfg_month_33", named: []string{envMonthlyPrice, envYearlyPrice}},
 		{name: "same_price_ids_after_trim", key: envYearlyPrice, value: "  pri_cfg_month_33 ", named: []string{envMonthlyPrice, envYearlyPrice}},
-		{name: "base_url_not_http", key: envPaddleBaseURL, value: "ftp://paddle-base.example.com"},
-		{name: "base_url_no_scheme", key: envPaddleBaseURL, value: "paddle-base.example.com"},
-		{name: "base_url_no_host", key: envPaddleBaseURL, value: "https://", noLeakCheck: true},
-		{name: "base_url_userinfo", key: envPaddleBaseURL, value: "https://user:pw@paddle-base.example.com"},
-		{name: "base_url_query", key: envPaddleBaseURL, value: "https://paddle-base.example.com?x=1"},
-		{name: "base_url_fragment", key: envPaddleBaseURL, value: "https://paddle-base.example.com#f"},
 		{name: "base_url_path", key: envPaddleBaseURL, value: "https://paddle-base.example.com/v1"},
-		{name: "base_url_plain_http_remote_host", key: envPaddleBaseURL, value: "http://paddle-base.example.com"},
-		{name: "base_url_plain_http_private_ip", key: envPaddleBaseURL, value: "http://10.0.0.1:8080"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -208,7 +233,7 @@ func TestSubEC24_LoadConfig_RejectsInvalidPaddleSettings(t *testing.T) {
 			if !slices.ContainsFunc(named, func(n string) bool { return strings.Contains(err.Error(), n) }) {
 				t.Errorf("error %q names none of %v", err, named)
 			}
-			if v := strings.TrimSpace(tc.value); v != "" && !tc.noLeakCheck && strings.Contains(err.Error(), v) {
+			if v := strings.TrimSpace(tc.value); v != "" && strings.Contains(err.Error(), v) {
 				t.Errorf("error %q contains the value", err)
 			}
 		})

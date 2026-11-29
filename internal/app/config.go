@@ -24,12 +24,6 @@ const (
 	corsWildcardMarker   = "*"
 )
 
-const (
-	envPaddleHookKeyName      = "MOADM_PADDLE_WEBHOOK_SECRET"
-	envPaddleMonthlyPriceName = "MOADM_PADDLE_PRICE_ID_MONTHLY"
-	envPaddleYearlyPriceName  = "MOADM_PADDLE_PRICE_ID_YEARLY"
-)
-
 // Config is the validated server configuration.
 type Config struct {
 	Port                int
@@ -102,18 +96,7 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 
 	problems = append(problems, loadPaddle(get, &cfg)...)
 	problems = append(problems, loadMail(get, &cfg)...)
-
-	cfg.PaddleWebhookSecret = get(envPaddleHookKeyName)
-	cfg.PaddlePriceIDMonthly = get(envPaddleMonthlyPriceName)
-	cfg.PaddlePriceIDYearly = get(envPaddleYearlyPriceName)
-	problems = append(problems,
-		checkPaddleValue(envPaddleKeyName, cfg.PaddleAPIKey),
-		checkPaddleValue(envPaddleHookKeyName, cfg.PaddleWebhookSecret),
-		checkPaddleValue(envPaddleMonthlyPriceName, cfg.PaddlePriceIDMonthly),
-		checkPaddleValue(envPaddleYearlyPriceName, cfg.PaddlePriceIDYearly))
-	if cfg.PaddlePriceIDMonthly != "" && cfg.PaddlePriceIDMonthly == cfg.PaddlePriceIDYearly {
-		problems = append(problems, fmt.Errorf("%s must differ from %s", envPaddleYearlyPriceName, envPaddleMonthlyPriceName))
-	}
+	problems = append(problems, loadSubscription(get, &cfg)...)
 
 	if err := errors.Join(problems...); err != nil {
 		return Config{}, fmt.Errorf("invalid configuration: %w", err)
@@ -166,16 +149,6 @@ func checkHTTPURL(name, raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Hostname() == "" || u.User != nil || u.Opaque != "" {
 		return bad
-	}
-	return nil
-}
-
-func checkPaddleValue(key, value string) error {
-	switch {
-	case value == "":
-		return fmt.Errorf("%s is required", key)
-	case strings.HasPrefix(value, placeholderPrefix):
-		return fmt.Errorf("%s still has the %s placeholder value", key, placeholderPrefix)
 	}
 	return nil
 }
