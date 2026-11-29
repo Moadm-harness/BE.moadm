@@ -10,6 +10,10 @@ import (
 // MaxPriceKrw is the highest accepted price.
 const MaxPriceKrw = 100_000_000
 
+// MinPaidPriceKrw is the lowest accepted price above 0.
+// Why: 980 KRW is Paddle's minimum charge in KRW, so a lower paid price could never be checked out.
+const MinPaidPriceKrw = 980
+
 const (
 	maxTitleRunes        = 100
 	maxDescriptionRunes  = 5000
@@ -48,7 +52,7 @@ func NewDescription(raw string) (Description, error) {
 // String returns the trimmed description.
 func (d Description) String() string { return d.value }
 
-// Price is a price in KRW from 0 to MaxPriceKrw.
+// Price is a price in KRW: 0, or MinPaidPriceKrw to MaxPriceKrw.
 type Price struct{ krw int64 }
 
 // ParsePrice reads a decimal price with digits only: no sign, space, or exponent.
@@ -65,7 +69,7 @@ func ParsePrice(raw string) (Price, error) {
 
 // NewPrice validates a price given as a number.
 func NewPrice(krw int64) (Price, error) {
-	if krw < 0 || krw > MaxPriceKrw {
+	if krw < 0 || krw > MaxPriceKrw || (krw > 0 && krw < MinPaidPriceKrw) {
 		return Price{}, ErrInvalidPrice
 	}
 	return Price{krw: krw}, nil

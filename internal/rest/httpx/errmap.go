@@ -56,7 +56,7 @@ var errorTable = []struct {
 	{ErrPayloadTooLarge, errorSpec{http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "요청 본문이 64KB보다 큽니다."}},
 	{preset.ErrInvalidTitle, errorSpec{http.StatusBadRequest, "INVALID_REQUEST", "제목은 1~100자여야 합니다."}},
 	{preset.ErrInvalidDescription, errorSpec{http.StatusBadRequest, "INVALID_REQUEST", "설명은 1~5000자여야 합니다."}},
-	{preset.ErrInvalidPrice, errorSpec{http.StatusBadRequest, "INVALID_REQUEST", "가격은 0~100000000 사이의 정수여야 합니다."}},
+	{preset.ErrInvalidPrice, errorSpec{http.StatusBadRequest, "INVALID_REQUEST", "가격은 0 또는 980~100000000 사이의 정수여야 합니다."}},
 	{preset.ErrInvalidRejectReason, errorSpec{http.StatusBadRequest, "INVALID_REQUEST", "반려 사유는 1~1000자여야 합니다."}},
 	{preset.ErrNotOwner, errorSpec{http.StatusForbidden, "FORBIDDEN", "이 프리셋의 판매자만 할 수 있습니다."}},
 	{preset.ErrNotFound, errorSpec{http.StatusNotFound, "PRESET_NOT_FOUND", "프리셋을 찾을 수 없습니다."}},
