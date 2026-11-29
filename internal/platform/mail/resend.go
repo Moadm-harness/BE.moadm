@@ -34,6 +34,18 @@ type resendRequest struct {
 	Text    string   `json:"text"`
 }
 
+// resendFrom formats the sender as `Name <email>` for the Resend API.
+// Why: net/mail.Address.String() quotes the name or encodes a non-ASCII name as RFC 2047
+// (`=?utf-8?q?...?=`). Resend rejects both forms with a 422 "Invalid `from` field".
+func resendFrom(a *mail.Address) string {
+	// Drop characters that would break the `Name <email>` shape.
+	name := strings.TrimSpace(strings.NewReplacer(`"`, "", "<", "", ">", "", "\r", "", "\n", "").Replace(a.Name))
+	if name == "" {
+		return a.Address
+	}
+	return name + " <" + a.Address + ">"
+}
+
 // Send delivers msg. The request must finish in 10 seconds.
 func (r Resend) Send(ctx context.Context, msg Message) error {
 	from, err := mail.ParseAddress(r.From)
@@ -45,7 +57,7 @@ func (r Resend) Send(ctx context.Context, msg Message) error {
 		return fmt.Errorf("resend: invalid recipient: %w", err)
 	}
 	body, err := json.Marshal(resendRequest{
-		From:    from.String(),
+		From:    resendFrom(from),
 		To:      []string{to.Address},
 		Subject: msg.Subject,
 		Text:    msg.Body,
