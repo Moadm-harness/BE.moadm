@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/auth"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey/catalog"
 	"github.com/Moadm-harness/BE.moadm/internal/paddle/paddletest"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/mail"
 	"github.com/Moadm-harness/BE.moadm/internal/saasinfo"
 	"github.com/Moadm-harness/BE.moadm/internal/saasinfo/wire"
 )
@@ -39,7 +41,32 @@ type stack struct {
 	db     *sql.DB
 	fake   *paddletest.Fake
 	subs   *auth.SQLiteSubscriptionStore
+	mailer *captureMailer
 	emails int
+}
+
+// captureMailer keeps the newest mail body per recipient so a test can open the verification link.
+type captureMailer struct {
+	mu     sync.Mutex
+	bodies map[string]string
+}
+
+func (m *captureMailer) Send(_ context.Context, msg mail.Message) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.bodies == nil {
+		m.bodies = map[string]string{}
+	}
+	m.bodies[msg.To] = msg.Body
+	return nil
+}
+
+func (m *captureMailer) tokenFor(to string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, rest, _ := strings.Cut(m.bodies[to], "?token=")
+	token, _, _ := strings.Cut(rest, "\n")
+	return token
 }
 
 func newStack(t *testing.T) *stack {
@@ -75,12 +102,14 @@ func newStack(t *testing.T) *stack {
 		JWTSecret:           strings.Repeat("j", 40),
 		KeyEncryptionSecret: strings.Repeat("k", 40),
 		PublicBaseURL:       "http://kit.test",
+		FEBaseURL:           "http://fe.test",
 		StorageDir:          t.TempDir(),
 	}
-	h := app.NewHandler(cfg, db, app.Options{Survey: survey, BcryptCost: bcrypt.MinCost, Logger: logger, MCP: mcpHandler})
+	mailer := &captureMailer{}
+	h := app.NewHandler(cfg, db, app.Options{Survey: survey, BcryptCost: bcrypt.MinCost, Logger: logger, MCP: mcpHandler, Mailer: mailer})
 	ts := httptest.NewServer(h)
 	t.Cleanup(ts.Close)
-	return &stack{t: t, url: ts.URL, db: db, fake: fake, subs: auth.NewSQLiteSubscriptionStore(db)}
+	return &stack{t: t, url: ts.URL, db: db, fake: fake, subs: auth.NewSQLiteSubscriptionStore(db), mailer: mailer}
 }
 
 type result struct {
@@ -122,13 +151,18 @@ func decode(t *testing.T, r *result, v any) {
 func (s *stack) newAccountKey() (accountID, key string) {
 	s.t.Helper()
 	s.emails++
-	creds := map[string]string{"email": fmt.Sprintf("user%d@example.com", s.emails), "password": password}
+	email := fmt.Sprintf("user%d@example.com", s.emails)
+	creds := map[string]string{"email": email, "password": password}
 	body, _ := json.Marshal(creds)
 	signup := s.call(http.MethodPost, "/v1/auth/signup", "", bytes.NewReader(body))
 	var created struct {
 		AccountID string `json:"accountId"`
 	}
 	decode(s.t, signup, &created)
+	verifyBody, _ := json.Marshal(map[string]string{"token": s.mailer.tokenFor(email)})
+	if v := s.call(http.MethodPost, "/v1/auth/verify-email", "", bytes.NewReader(verifyBody)); v.StatusCode != http.StatusOK {
+		s.t.Fatalf("verify-email status = %d, body = %s", v.StatusCode, v.body)
+	}
 	login := s.call(http.MethodPost, "/v1/auth/login", "", bytes.NewReader(body))
 	var tok struct {
 		AccessToken string `json:"accessToken"`

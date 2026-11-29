@@ -18,6 +18,7 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/platform/filestore"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/gitfetch"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/hash"
+	"github.com/Moadm-harness/BE.moadm/internal/platform/mail"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/token"
 	"github.com/Moadm-harness/BE.moadm/internal/repository"
 	"github.com/Moadm-harness/BE.moadm/internal/rest"
@@ -55,6 +56,8 @@ type Options struct {
 	MigrationsFS    fs.FS
 	// Why: nil keeps /mcp at 503 SAASINFO_DISABLED so the server starts without Paddle settings.
 	MCP http.Handler
+	// Mailer sends verification mail. nil builds the driver that Config.MailDriver names.
+	Mailer mail.Sender
 
 	FileStore          usecase.FileStore
 	RepoFetcher        usecase.RepoFetcher
@@ -87,11 +90,17 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 		files = store
 	}
 
+	mailer := opts.Mailer
+	if mailer == nil {
+		mailer = newMailer(cfg, log)
+	}
+
 	kits := repository.NewKitRepository(db)
 	accounts := repository.NewAccountRepository(db)
 	presets := repository.NewPresetRepository(db)
 	purchases := repository.NewPurchaseRepository(db)
-	authUsecase := usecase.NewAuthUsecase(accounts, hasher, token.NewJWT(cfg.JWTSecret), opts.Clock, opts.Rand)
+	verifyUsecase := usecase.NewEmailVerificationUsecase(accounts, repository.NewVerificationRepository(db), mailer, cfg.FEBaseURL, opts.Clock, opts.Rand, log)
+	authUsecase := usecase.NewAuthUsecase(accounts, hasher, token.NewJWT(cfg.JWTSecret), opts.Clock, opts.Rand, verifyUsecase)
 	connUsecase := usecase.NewConnectionUsecase(kits, repository.NewAccountKeyRepository(db), opts.Survey, keyCipher, opts.Clock, opts.Rand)
 	gate := usecase.ArchiveGate{Limiter: opts.ArchiveLimiter, Wait: opts.ArchiveWaitTimeout}
 	presetUsecase := usecase.NewPresetUsecase(presets, files, opts.RepoFetcher, gate, opts.MaxFileBytes, opts.Clock, opts.Rand)
@@ -101,7 +110,7 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 	}
 
 	h, limitFor := newRouter(routes{
-		auth:         rest.NewAuthHandler(authUsecase, log),
+		auth:         rest.NewAuthHandler(authUsecase, verifyUsecase, log),
 		survey:       rest.NewSurveyHandler(usecase.NewSurveyUsecase(opts.Survey), log),
 		kits:         rest.NewKitHandler(usecase.NewKitUsecase(kits, opts.Survey, opts.Clock, opts.Rand), log),
 		connection:   rest.NewConnectionHandler(connUsecase, cfg.PublicBaseURL, log),
@@ -123,6 +132,17 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 	h = middleware.AccessLog(log)(h)
 	// Why: BodyLimit is outermost so MaxBytesReader gets the server's own ResponseWriter, not the access log wrapper.
 	return middleware.BodyLimitFunc(limitFor)(h)
+}
+
+func newMailer(cfg Config, log *slog.Logger) mail.Sender {
+	switch cfg.MailDriver {
+	case MailDriverResend:
+		return mail.Resend{APIKey: cfg.ResendAPIKey, From: cfg.ResendFrom}
+	case MailDriverLog:
+		return mail.Log{Logger: log}
+	default:
+		panic(fmt.Sprintf("app: unknown mail driver %q and Options.Mailer is nil", cfg.MailDriver))
+	}
 }
 
 func (o Options) withDefaults() Options {

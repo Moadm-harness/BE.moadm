@@ -19,6 +19,18 @@ type AccountRepository interface {
 	IsAdmin(ctx context.Context, id string) (bool, error)
 }
 
+// VerificationRepository stores email verification tokens. Only token hashes are stored.
+type VerificationRepository interface {
+	// Add stores a token and keeps the older tokens of the account.
+	Add(ctx context.Context, accountID, tokenHash string, createdAt, expiresAt time.Time) error
+	Remove(ctx context.Context, tokenHash string) error
+	// RemoveOthers drops every token of the account except keepHash.
+	RemoveOthers(ctx context.Context, accountID, keepHash string) error
+	LatestCreatedAt(ctx context.Context, accountID string) (time.Time, bool, error)
+	// Consume verifies the token's account. An unknown or expired token gives account.ErrInvalidVerificationToken.
+	Consume(ctx context.Context, tokenHash string, now time.Time) error
+}
+
 // KitRepository stores kits. Every lookup is scoped to the owning account.
 type KitRepository interface {
 	Insert(ctx context.Context, k kit.Kit, limit int) error

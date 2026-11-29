@@ -30,6 +30,9 @@ AI 프리셋 마켓플레이스도 있습니다. 로그인 사용자가 프리�
 | `MOADM_KEY_ENCRYPTION_SECRET` | 없음 (필수) | 32바이트 이상, JWT 비밀값과 다른 값 |
 | `MOADM_PUBLIC_BASE_URL` | `http://localhost:{MOADM_PORT}` | http(s) URL. 연결 명령어의 주소가 됩니다 |
 | `MOADM_CORS_ALLOWED_ORIGINS` | 없음 (CORS 끔) | 쉼표로 나눈 출처 목록. `*`는 쓸 수 없습니다 |
+| `MOADM_FE_BASE_URL` | 없음 (필수) | FE의 http(s) URL. 인증 메일의 링크가 `{MOADM_FE_BASE_URL}/verify-email?token=...`이 됩니다 |
+| `MOADM_MAIL_DRIVER` | 없음 (필수) | `resend` 또는 `log`. `log`는 `MOADM_PUBLIC_BASE_URL`이 localhost일 때만 됩니다 (인증 링크가 로그에 남습니다) |
+| `MOADM_RESEND_API_KEY`, `MOADM_RESEND_FROM` | 없음 | `MOADM_MAIL_DRIVER=resend`이면 필수. `MOADM_RESEND_FROM`은 Resend에서 인증한 도메인의 주소입니다 (예: `Moadm <no-reply@mail.example.com>`) |
 | `MOADM_STORAGE_DIR` | `./data/files` | 프리셋 zip 파일 폴더. 없으면 서버가 만들고, 시작할 때 `tmp/` 폴더를 비웁니다 |
 | `MOADM_PADDLE_API_KEY` | 없음 (SaaS Info·결제 끔) | Paddle Billing API 키. 없으면 `/mcp`는 503 `SAASINFO_DISABLED`, 유료 구매와 Paddle webhook은 503 `PAYMENT_DISABLED`입니다 |
 | `MOADM_PADDLE_ALLOWED_PRICE_IDS` | 없음 | 쉼표로 나눈 Paddle price id 목록 (SaaS Info용). API key가 있으면 필수입니다 |
@@ -38,6 +41,7 @@ AI 프리셋 마켓플레이스도 있습니다. 로그인 사용자가 프리�
 | `MOADM_PADDLE_WEBHOOK_SECRET` | 없음 (결제 끔) | 값이 있으면 32바이트 이상. Paddle 알림 대상(notification destination)의 비밀 키 |
 
 - 실제 환경 변수가 `secret/.env`의 값보다 우선입니다.
+- Railway Free/Hobby 플랜은 밖으로 나가는 SMTP 포트를 막습니다. 메일은 Resend HTTP API로 보냅니다.
 - `MOADM_KEY_ENCRYPTION_SECRET`을 바꾸면 저장된 계정의 키를 복호화할 수 없습니다. 사용자는 키 교체(`POST /v1/account/key`)로 새 키를 받아야 합니다.
 - 결제는 `MOADM_PADDLE_API_KEY`와 `MOADM_PADDLE_WEBHOOK_SECRET`이 모두 있을 때만 켜집니다. 하나라도 없으면 유료 구매와 Paddle webhook은 503 `PAYMENT_DISABLED`입니다 (설정 상태이므로 `Retry-After`를 보내지 않습니다). 프리셋 등록·심사·조회, 0원 구매, 다운로드는 그대로 동작합니다.
 - `MOADM_PADDLE_WEBHOOK_SECRET`이 32바이트보다 짧거나 `CHANGE_ME_`로 시작하면 서버가 시작하지 않습니다 (약한 비밀값은 위조된 결제 알림을 허용하기 때문입니다).
@@ -117,8 +121,10 @@ golangci-lint run
 
 | Method | Path | 설명 | 인증 |
 |--------|------|------|------|
-| POST | /v1/auth/signup | 가입 | 없음 |
-| POST | /v1/auth/login | 로그인 (JWT 발급, 24시간) | 없음 |
+| POST | /v1/auth/signup | 가입. 인증 메일을 보냅니다. 응답의 `verificationEmailSent`가 `false`이면 메일 발송이 실패한 것입니다 (가입은 성공합니다) | 없음 |
+| POST | /v1/auth/verify-email | 인증 링크의 토큰으로 이메일 인증. 본문 `{"token"}`. 토큰은 한 번만 쓰고 24시간 뒤 만료됩니다. 잘못된 토큰은 400 `INVALID_VERIFICATION_TOKEN` | 없음 |
+| POST | /v1/auth/verify-email/resend | 인증 메일 다시 보내기. 본문 `{"email"}`. 형식이 맞으면 항상 202입니다 (가입 여부로 상태 코드가 달라지지 않습니다). 같은 계정은 60초에 한 번만 보냅니다 | 없음 |
+| POST | /v1/auth/login | 로그인 (JWT 발급, 24시간). 이메일 인증 전이고 비밀번호가 맞으면 403 `EMAIL_NOT_VERIFIED` | 없음 |
 | GET | /v1/survey | 설문 정의 | JWT |
 | POST | /v1/kits/preview | 답변으로 조합 결과 보기 (저장하지 않음) | JWT |
 | POST | /v1/kits | Kit 저장 (계정당 50개) | JWT |
@@ -218,6 +224,7 @@ golangci-lint run
 `internal/domain/survey/catalog/survey.json`이 질문, 조각, 조합 규칙을 정합니다. 코드는 이 파일의 내용을 모릅니다.
 
 - 지금의 내용은 기획의 미확정 초안(`DOC.true-plan/unconfirmed/survey.md`)입니다. 기획이 바뀌면 이 파일만 고칩니다.
+- 질문은 FE 퀴즈(`tool`, `goal`, `screen`, `level`, `pain`)와 같은 id와 문구입니다. FE 질문이 바뀌면 이 파일도 같이 고치고 `version`을 올립니다. 질문에서 빠진 조각은 지우지 않습니다. 이미 저장된 Kit이 그 조각을 쓰기 때문입니다.
 - 서버는 시작할 때 이 파일을 검사합니다. 위반(없는 조각 ID, 중복 ID, 잘못된 `showIf`, 모르는 규칙 타입 등)이 있으면 시작하지 않습니다.
 - 조각의 `instruction`은 원격 조회로 사용자의 AI 도구에 그대로 전달됩니다. 이 파일의 변경은 PR 리뷰가 필요합니다.
 
