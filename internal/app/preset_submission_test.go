@@ -415,3 +415,48 @@ func TestPresetReview_ConcurrentApproveAndReject(t *testing.T) {
 		}
 	}
 }
+
+// cancelOnRead cancels the request context when the handler starts reading the body, as a client that hangs up mid-upload.
+type cancelOnRead struct {
+	r      io.Reader
+	cancel context.CancelFunc
+}
+
+func (c *cancelOnRead) Read(p []byte) (int, error) {
+	c.cancel()
+	return c.r.Read(p)
+}
+
+func TestPresetUpload_ClientGoneLeavesNoFileAndNoErrorLog(t *testing.T) {
+	logs := &syncBuffer{}
+	e := newEnv(t, withLogs(logs))
+	seller := e.newAccount()
+	e.fetcher.respond(makeZip(t, "git"), nil)
+	cases := map[string][]formPart{
+		"zip": zipParts("프리셋", makeZip(t, "v1")),
+		"git": {textPart("title", "t"), textPart("description", "d"), textPart("priceKrw", "0"),
+			textPart("sourceType", "git"), textPart("repoUrl", "https://github.com/octo/harness")},
+	}
+	for name, parts := range cases {
+		t.Run(name, func(t *testing.T) {
+			body, ct := multipartBody(parts)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			req := httptest.NewRequest(http.MethodPost, "/v1/presets", &cancelOnRead{r: bytes.NewReader(body), cancel: cancel}).WithContext(ctx)
+			req.Header.Set("Content-Type", ct)
+			req.Header.Set("Authorization", bearer(seller.Token))
+			rec := httptest.NewRecorder()
+			e.h.ServeHTTP(rec, req)
+			if rec.Code == http.StatusCreated || rec.Code >= 500 {
+				t.Errorf("status = %d for a client that hung up, want a 4xx", rec.Code)
+			}
+			expectNoStoredFiles(t, e)
+		})
+	}
+	if out := logs.String(); strings.Contains(out, "request failed") || strings.Contains(out, "upstream request failed") {
+		t.Errorf("a client that hung up was logged as an error; log = %q", out)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM presets`); n != 0 {
+		t.Errorf("presets = %d, want 0", n)
+	}
+}
