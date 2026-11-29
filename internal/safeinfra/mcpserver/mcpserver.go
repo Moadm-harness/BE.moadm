@@ -1,11 +1,42 @@
 package mcpserver
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
 	"time"
+	"unicode/utf8"
+
+	sdkauth "github.com/modelcontextprotocol/go-sdk/auth"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/cloud"
+	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/httpx"
+	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/subscription"
 )
+
+const (
+	scope              = "mcp"
+	callTimeout        = 30 * time.Second
+	maxAuditArgsLength = 2048
+
+	codeInvalidArgument    = "INVALID_ARGUMENT"
+	codeSubscription       = "SUBSCRIPTION_REQUIRED"
+	codeCredentialNotFound = "CREDENTIAL_NOT_FOUND"
+	codeUnreadable         = "CREDENTIAL_UNREADABLE"
+	codeBlocked            = "CRITICAL_OPERATION_BLOCKED"
+	codeInternal           = "INTERNAL_ERROR"
+)
+
+// ErrInvalidToken is returned by a BearerVerifier for a token that is unknown, expired, revoked or for another resource.
+var ErrInvalidToken = errors.New("mcpserver: invalid bearer token")
+
+// BearerVerifier checks an MCP access token and returns its user and expiry.
+type BearerVerifier func(ctx context.Context, token string) (userID string, expiresAt time.Time, err error)
 
 // CredentialLookup finds a user's credential by alias without decrypting it.
 type CredentialLookup interface {
@@ -29,4 +60,220 @@ type AuditEntry struct {
 // AuditRecorder stores blocked critical tool calls.
 type AuditRecorder interface {
 	Record(ctx context.Context, entry AuditEntry) error
+}
+
+// Config holds what the MCP endpoint needs. All fields are required.
+type Config struct {
+	ResourceMetadataURL string
+	Verify              BearerVerifier
+	Subscription        subscription.Checker
+	Lookup              CredentialLookup
+	Decrypter           CredentialDecrypter
+	Providers           map[string]cloud.Provider
+	Audit               AuditRecorder
+	CursorKey           []byte
+	Now                 func() time.Time
+	Logger              *slog.Logger
+}
+
+type server struct {
+	cfg    Config
+	cursor cursorSigner
+	log    *slog.Logger
+}
+
+// NewHandler returns the /mcp handler: bearer check, then a stateless Streamable HTTP MCP server.
+func NewHandler(cfg Config) (http.Handler, error) {
+	if cfg.Verify == nil || cfg.Subscription == nil || cfg.Lookup == nil || cfg.Decrypter == nil ||
+		len(cfg.Providers) == 0 || cfg.Audit == nil || cfg.Now == nil || cfg.Logger == nil || len(cfg.CursorKey) == 0 {
+		return nil, errors.New("mcpserver: incomplete config")
+	}
+	s := &server{cfg: cfg, cursor: cursorSigner{key: cfg.CursorKey}, log: cfg.Logger}
+	srv := mcp.NewServer(&mcp.Implementation{Name: "safeinfra", Title: "Safe Infra MCP", Version: "0.1.0"}, &mcp.ServerOptions{
+		Instructions: "Read-only AWS tools. Every call needs credential_alias (a key registered in Safe Infra) and region. " +
+			"List tools return next_cursor; call again with it while it is not null. " +
+			"Critical tools never run: they return CRITICAL_OPERATION_BLOCKED and do not call AWS.",
+	})
+	for _, def := range tools {
+		srv.AddTool(def.tool(), s.handler(def))
+	}
+	// Why: stateless mode builds a session per request, so a session cannot outlive or change its token user.
+	streamable := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv },
+		&mcp.StreamableHTTPOptions{Stateless: true, MaxRequestBodyBytes: httpx.MaxBodyBytes})
+	bearer := sdkauth.RequireBearerToken(s.verifyBearer, &sdkauth.RequireBearerTokenOptions{
+		ResourceMetadataURL: cfg.ResourceMetadataURL,
+		Scopes:              []string{scope},
+	})
+	return bearer(streamable), nil
+}
+
+func (s *server) verifyBearer(ctx context.Context, raw string, _ *http.Request) (*sdkauth.TokenInfo, error) {
+	userID, expiresAt, err := s.cfg.Verify(ctx, raw)
+	if errors.Is(err, ErrInvalidToken) {
+		return nil, fmt.Errorf("%w: the access token is invalid or expired", sdkauth.ErrInvalidToken)
+	}
+	if err != nil {
+		s.log.Error("bearer token check failed", "error", err)
+		return nil, errors.New("the access token could not be checked")
+	}
+	return &sdkauth.TokenInfo{UserID: userID, Expiration: expiresAt, Scopes: []string{scope}}, nil
+}
+
+func (s *server) handler(def toolDef) mcp.ToolHandler {
+	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		ctx, cancel := context.WithTimeout(ctx, callTimeout)
+		defer cancel()
+		var userID string
+		if req.Extra != nil && req.Extra.TokenInfo != nil {
+			userID = req.Extra.TokenInfo.UserID
+		}
+		var raw json.RawMessage
+		if req.Params != nil {
+			raw = req.Params.Arguments
+		}
+		return s.call(ctx, def, userID, raw), nil
+	}
+}
+
+// Why: the order is fixed (user, subscription, arguments, alias, risk) so that a critical tool never
+// reaches AWS and an unknown alias is reported before any risk-specific step.
+func (s *server) call(ctx context.Context, def toolDef, userID string, raw json.RawMessage) *mcp.CallToolResult {
+	if userID == "" {
+		return errorResult(codeInternal, "the request has no authenticated user")
+	}
+	allowed, err := s.cfg.Subscription.Allow(ctx, userID, def.name)
+	if err != nil {
+		s.log.Error("subscription check failed", "tool", def.name, "user_id", userID, "error", err)
+		return errorResult(codeInternal, "the subscription could not be checked; try again later")
+	}
+	if !allowed {
+		return errorResult(codeSubscription, "an active subscription is required to use "+def.name)
+	}
+	args, err := parseArgs(def, raw)
+	if err != nil {
+		return errorResult(codeInvalidArgument, err.Error())
+	}
+	ref, err := s.cfg.Lookup.Lookup(ctx, userID, args.alias)
+	if errors.Is(err, cloud.ErrCredentialNotFound) || (err == nil && ref.Provider != def.provider) {
+		return errorResult(codeCredentialNotFound, "no "+def.provider+" key with alias "+args.alias+" is registered for this user")
+	}
+	if err != nil {
+		s.log.Error("credential lookup failed", "tool", def.name, "user_id", userID, "error", err)
+		return errorResult(codeInternal, "the credential could not be loaded; try again later")
+	}
+	switch def.risk {
+	case RiskCritical:
+		return s.block(ctx, def, userID, args.alias, raw)
+	case RiskRead:
+		return s.read(ctx, def, userID, ref, args)
+	default:
+		return errorResult(codeInternal, def.name+" has no handler")
+	}
+}
+
+func (s *server) block(ctx context.Context, def toolDef, userID, alias string, raw json.RawMessage) *mcp.CallToolResult {
+	entry := AuditEntry{UserID: userID, ToolName: def.name, CredentialAlias: alias, Arguments: auditArguments(raw), CreatedAt: s.cfg.Now()}
+	// Why: the audit row must be written even if the client disconnects or the call deadline passes.
+	if err := s.cfg.Audit.Record(context.WithoutCancel(ctx), entry); err != nil {
+		s.log.Error("audit log write failed", "tool", def.name, "user_id", userID, "error", err)
+	}
+	return errorResult(codeBlocked, def.name+" is a critical operation and is blocked. Safe Infra MCP did not call AWS and "+
+		"nothing was changed. If this change is really intended, the account owner must do it directly in the AWS console "+
+		"or CLI after checking its impact. This attempt was recorded in the audit log.")
+}
+
+func (s *server) read(ctx context.Context, def toolDef, userID string, ref cloud.Ref, args toolArgs) *mcp.CallToolResult {
+	bind := cursorBinding{tool: def.name, userID: userID, credentialID: ref.ID, region: args.region}
+	if args.cursor != nil {
+		if !s.cursor.verify(bind, *args.cursor) {
+			return errorResult(codeInvalidArgument, errBadCursor.Error())
+		}
+		args.page.Token, args.page.Skip = args.cursor.state.Token, args.cursor.state.Skip
+	}
+	cred, err := s.cfg.Decrypter.Decrypt(ctx, ref)
+	switch {
+	case errors.Is(err, cloud.ErrCredentialNotFound):
+		return errorResult(codeCredentialNotFound, "the key with alias "+args.alias+" was deleted")
+	case errors.Is(err, cloud.ErrCredentialUnreadable):
+		return errorResult(codeUnreadable, "the stored key cannot be read; delete it and register it again")
+	case err != nil:
+		s.log.Error("credential decrypt failed", "tool", def.name, "credential_id", ref.ID, "error", err)
+		return errorResult(codeInternal, "the credential could not be loaded; try again later")
+	}
+	provider, ok := s.cfg.Providers[ref.Provider]
+	if !ok {
+		return errorResult(codeCredentialNotFound, "no provider for the key with alias "+args.alias)
+	}
+	sess, err := provider.Open(ctx, cred, args.region)
+	if err != nil {
+		return s.providerError(ctx, def, err)
+	}
+	result, next, err := def.run(ctx, sess, args)
+	if err != nil {
+		return s.providerError(ctx, def, err)
+	}
+	if def.args != listArgs {
+		return okResult(result)
+	}
+	var cursor *string
+	if next != nil {
+		c := s.cursor.encode(bind, *next)
+		cursor = &c
+	}
+	return okResult(listResult{Items: result, NextCursor: cursor})
+}
+
+func (s *server) providerError(ctx context.Context, def toolDef, err error) *mcp.CallToolResult {
+	var cerr *cloud.Error
+	if errors.As(err, &cerr) {
+		return errorResult(string(cerr.Code), cerr.Message)
+	}
+	if ctx.Err() != nil {
+		return errorResult(string(cloud.CodeUpstream), "the tool call took longer than 30 seconds")
+	}
+	s.log.Error("provider call failed", "tool", def.name, "error", err)
+	return errorResult(string(cloud.CodeUpstream), "the AWS request failed")
+}
+
+type listResult struct {
+	Items      any     `json:"items"`
+	NextCursor *string `json:"next_cursor"`
+}
+
+type toolError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func okResult(v any) *mcp.CallToolResult {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return errorResult(codeInternal, "the result could not be encoded")
+	}
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(data)}}, StructuredContent: json.RawMessage(data)}
+}
+
+func errorResult(code, message string) *mcp.CallToolResult {
+	data, _ := json.Marshal(toolError{Code: code, Message: message})
+	return &mcp.CallToolResult{
+		IsError:           true,
+		Content:           []mcp.Content{&mcp.TextContent{Text: string(data)}},
+		StructuredContent: json.RawMessage(data),
+	}
+}
+
+func auditArguments(raw json.RawMessage) string {
+	var compact bytes.Buffer
+	text := string(raw)
+	if err := json.Compact(&compact, raw); err == nil {
+		text = compact.String()
+	}
+	if len(text) <= maxAuditArgsLength {
+		return text
+	}
+	cut := maxAuditArgsLength
+	for cut > 0 && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	return text[:cut]
 }

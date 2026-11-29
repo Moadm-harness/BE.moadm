@@ -10,7 +10,7 @@ type Checker interface {
 // AlwaysAllow is the Checker used until real subscriptions exist.
 type AlwaysAllow struct{}
 
-// Allow reports whether the user may call the tool.
-func (AlwaysAllow) Allow(ctx context.Context, userID, toolName string) (bool, error) {
-	return false, nil
+// Allow reports whether the user may call the tool. It always allows.
+func (AlwaysAllow) Allow(context.Context, string, string) (bool, error) {
+	return true, nil
 }

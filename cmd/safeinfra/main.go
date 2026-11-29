@@ -17,6 +17,7 @@ import (
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/config"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/mail"
 	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/store"
+	"github.com/Moadm-harness/BE.moadm/internal/safeinfra/subscription"
 )
 
 type systemClock struct{}
@@ -46,9 +47,10 @@ func run() error {
 	}
 
 	handler, err := app.New(cfg, db, app.Deps{
-		Clock:     systemClock{},
-		Mailer:    newMailer(cfg, log),
-		Providers: map[string]cloud.Provider{"aws": awsprovider.NewProvider(nil)},
+		Clock:        systemClock{},
+		Mailer:       newMailer(cfg, log),
+		Providers:    map[string]cloud.Provider{"aws": awsprovider.NewProvider(nil)},
+		Subscription: subscription.AlwaysAllow{},
 	})
 	if err != nil {
 		return err
