@@ -1,0 +1,90 @@
+package app
+
+import (
+	"log/slog"
+	"net/http"
+
+	"github.com/Moadm-harness/BE.moadm/internal/rest"
+	"github.com/Moadm-harness/BE.moadm/internal/rest/httpx"
+	"github.com/Moadm-harness/BE.moadm/internal/rest/middleware"
+)
+
+type routes struct {
+	auth       *rest.AuthHandler
+	survey     *rest.SurveyHandler
+	kits       *rest.KitHandler
+	connection *rest.ConnectionHandler
+	remote     *rest.RemoteHandler
+	requireJWT func(http.Handler) http.Handler
+	requireKey func(http.Handler) http.Handler
+}
+
+func newRouter(rt routes, log *slog.Logger) http.Handler {
+	jwt := func(h http.HandlerFunc) http.Handler { return rt.requireJWT(h) }
+	secretJWT := func(h http.HandlerFunc) http.Handler { return middleware.NoStore(rt.requireJWT(h)) }
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", healthz)
+	mux.HandleFunc("POST /v1/auth/signup", rt.auth.Signup)
+	mux.Handle("POST /v1/auth/login", middleware.NoStore(http.HandlerFunc(rt.auth.Login)))
+	mux.Handle("GET /v1/survey", jwt(rt.survey.Get))
+	mux.Handle("POST /v1/kits/preview", jwt(rt.survey.Preview))
+	mux.Handle("POST /v1/kits", jwt(rt.kits.Create))
+	mux.Handle("GET /v1/kits", jwt(rt.kits.List))
+	mux.Handle("GET /v1/kits/{kitId}", jwt(rt.kits.Get))
+	mux.Handle("PUT /v1/kits/{kitId}", jwt(rt.kits.Update))
+	mux.Handle("DELETE /v1/kits/{kitId}", jwt(rt.kits.Delete))
+	mux.Handle("POST /v1/kits/{kitId}/connection", secretJWT(rt.connection.Connect))
+	mux.Handle("GET /v1/account/key", secretJWT(rt.connection.KeyStatus))
+	mux.Handle("POST /v1/account/key", secretJWT(rt.connection.RotateKey))
+	mux.Handle("DELETE /v1/account/key", jwt(rt.connection.RevokeKey))
+	mux.Handle("GET /v1/remote/kits/{kitId}", middleware.NoStore(rt.requireKey(http.HandlerFunc(rt.remote.Get))))
+	return jsonFallback(mux, log)
+}
+
+func healthz(w http.ResponseWriter, _ *http.Request) {
+	httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// Why: a "/" catch-all would turn every 405 into 404, so the mux's own 404/405 answer is rewritten as JSON instead.
+func jsonFallback(mux *http.ServeMux, log *slog.Logger) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h, pattern := mux.Handler(r)
+		if pattern != "" {
+			mux.ServeHTTP(w, r)
+			return
+		}
+		rec := &headerRecorder{header: http.Header{}}
+		h.ServeHTTP(rec, r)
+		switch {
+		case rec.status == http.StatusMethodNotAllowed:
+			w.Header().Set("Allow", rec.header.Get("Allow"))
+			httpx.RespondError(w, r, log, httpx.ErrMethodNotAllowed)
+		case rec.status >= 300 && rec.status < 400:
+			w.Header().Set("Location", rec.header.Get("Location"))
+			w.WriteHeader(rec.status)
+		default:
+			httpx.RespondError(w, r, log, httpx.ErrRouteNotFound)
+		}
+	})
+}
+
+type headerRecorder struct {
+	header http.Header
+	status int
+}
+
+func (r *headerRecorder) Header() http.Header { return r.header }
+
+func (r *headerRecorder) WriteHeader(status int) {
+	if r.status == 0 {
+		r.status = status
+	}
+}
+
+func (r *headerRecorder) Write(b []byte) (int, error) {
+	if r.status == 0 {
+		r.status = http.StatusOK
+	}
+	return len(b), nil
+}
