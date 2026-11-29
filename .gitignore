@@ -8,3 +8,11 @@ data/
 *.db-journal
 *.exe
 /bin/
+*.test
+*.out
+/moadm-vault
+/server
+vault.json
+access.log
+coverage.*
+*.coverprofile

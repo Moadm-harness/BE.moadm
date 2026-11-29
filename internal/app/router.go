@@ -15,6 +15,7 @@ type routes struct {
 	kits       *rest.KitHandler
 	connection *rest.ConnectionHandler
 	remote     *rest.RemoteHandler
+	vaultMCP   http.Handler
 	requireJWT func(http.Handler) http.Handler
 	requireKey func(http.Handler) http.Handler
 	mcp        http.Handler
@@ -43,6 +44,7 @@ func newRouter(rt routes, log *slog.Logger) http.Handler {
 	mcp := mcpRoute(rt.mcp, rt.requireKey, log)
 	mux.Handle("POST /mcp", mcp)
 	mux.Handle("GET /mcp", mcp)
+	mux.Handle("POST /vault/mcp", middleware.NoStore(rt.requireKey(rt.vaultMCP)))
 	return jsonFallback(mux, log)
 }
 
