@@ -37,7 +37,8 @@ type routes struct {
 	submitLimit  int64
 }
 
-func newRouter(rt routes, log *slog.Logger) http.Handler {
+// Why: the limit lookup is returned apart from the handler so NewHandler can apply it outermost.
+func newRouter(rt routes, log *slog.Logger) (http.Handler, func(*http.Request) int64) {
 	jwt := func(h http.HandlerFunc) http.Handler { return rt.requireJWT(h) }
 	secretJWT := func(h http.HandlerFunc) http.Handler { return middleware.NoStore(rt.requireJWT(h)) }
 	admin := func(h http.HandlerFunc) http.Handler { return rt.requireJWT(rt.requireAdmin(h)) }
@@ -80,7 +81,15 @@ func newRouter(rt routes, log *slog.Logger) http.Handler {
 		patternSubmitVersion: rt.submitLimit,
 		patternPaddleWebhook: webhookBodyLimit,
 	}
-	return jsonFallback(mux, limits, log)
+	limitFor := func(r *http.Request) int64 {
+		if _, pattern := mux.Handler(r); pattern != "" {
+			if limit, ok := limits[pattern]; ok {
+				return limit
+			}
+		}
+		return defaultBodyLimit
+	}
+	return jsonFallback(mux, log), limitFor
 }
 
 func healthz(w http.ResponseWriter, _ *http.Request) {
@@ -88,15 +97,11 @@ func healthz(w http.ResponseWriter, _ *http.Request) {
 }
 
 // Why: a "/" catch-all would turn every 405 into 404, so the mux's own 404/405 answer is rewritten as JSON instead.
-func jsonFallback(mux *http.ServeMux, limits map[string]int64, log *slog.Logger) http.Handler {
+func jsonFallback(mux *http.ServeMux, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h, pattern := mux.Handler(r)
 		if pattern != "" {
-			limit, ok := limits[pattern]
-			if !ok {
-				limit = defaultBodyLimit
-			}
-			middleware.BodyLimit(limit)(mux).ServeHTTP(w, r)
+			mux.ServeHTTP(w, r)
 			return
 		}
 		rec := &headerRecorder{header: http.Header{}}

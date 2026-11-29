@@ -101,7 +101,7 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 	gate := usecase.ArchiveGate{Limiter: opts.ArchiveLimiter, Wait: opts.ArchiveWaitTimeout}
 	presetUsecase := usecase.NewPresetUsecase(presets, files, opts.RepoFetcher, gate, opts.MaxFileBytes, opts.Clock, opts.Rand)
 
-	h := newRouter(routes{
+	h, limitFor := newRouter(routes{
 		auth:         rest.NewAuthHandler(authUsecase, log),
 		survey:       rest.NewSurveyHandler(usecase.NewSurveyUsecase(opts.Survey), log),
 		kits:         rest.NewKitHandler(usecase.NewKitUsecase(kits, opts.Survey, opts.Clock, opts.Rand), log),
@@ -121,7 +121,7 @@ func NewHandler(cfg Config, db *sql.DB, opts Options) http.Handler {
 	h = middleware.Recover(log)(h)
 	h = middleware.AccessLog(log)(h)
 	// Why: BodyLimit is outermost so MaxBytesReader gets the server's own ResponseWriter, not the access log wrapper.
-	return middleware.BodyLimit(maxBodyBytes)(h)
+	return middleware.BodyLimitFunc(limitFor)(h)
 }
 
 func (o Options) withDefaults() Options {

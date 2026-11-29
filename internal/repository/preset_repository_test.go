@@ -5,12 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/Moadm-harness/BE.moadm/internal/app"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/preset"
 	"github.com/Moadm-harness/BE.moadm/internal/repository"
 )
@@ -19,16 +17,6 @@ var (
 	idSeq = atomic.Int64{}
 	at    = time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 )
-
-func openDB(t *testing.T) *sql.DB {
-	t.Helper()
-	db, err := app.OpenDatabase(context.Background(), filepath.Join(t.TempDir(), "repo.db"), app.EmbeddedMigrations())
-	if err != nil {
-		t.Fatalf("OpenDatabase: %v", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	return db
-}
 
 func newID() string {
 	return fmt.Sprintf("00000000-0000-4000-8000-%012d", idSeq.Add(1))
