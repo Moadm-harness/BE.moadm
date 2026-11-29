@@ -73,7 +73,7 @@ func Load(fsys fs.FS, now time.Time) ([]saasinfo.Provider, error) {
 		return nil, fmt.Errorf("seed: %s 목록 조회 실패: %w", Dir, err)
 	}
 	if len(names) == 0 {
-		return nil, fmt.Errorf("seed: no %s/*.json files", Dir)
+		return nil, fmt.Errorf("seed: %s/*.json 파일 없음", Dir)
 	}
 	sort.Strings(names)
 
@@ -88,7 +88,7 @@ func Load(fsys fs.FS, now time.Time) ([]saasinfo.Provider, error) {
 			continue
 		}
 		if prev, dup := seen[p.ID]; dup {
-			errs = append(errs, fmt.Errorf("seed %s: duplicate id %q (also in %s)", file, p.ID, prev))
+			errs = append(errs, fmt.Errorf("seed %s: 중복 id %q (%s 에도 있음)", file, p.ID, prev))
 			continue
 		}
 		seen[p.ID] = file
@@ -107,7 +107,7 @@ func loadFile(fsys fs.FS, name string, now time.Time) (saasinfo.Provider, error)
 	}
 	data = bytes.TrimPrefix(data, utf8BOM)
 	if !utf8.Valid(data) {
-		return saasinfo.Provider{}, errors.New("file is not valid UTF-8")
+		return saasinfo.Provider{}, errors.New("파일이 올바른 UTF-8 이 아닙니다")
 	}
 	var pf providerFile
 	dec := json.NewDecoder(bytes.NewReader(data))
@@ -116,7 +116,7 @@ func loadFile(fsys fs.FS, name string, now time.Time) (saasinfo.Provider, error)
 		return saasinfo.Provider{}, fmt.Errorf("JSON 디코드 실패: %w", err)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return saasinfo.Provider{}, errors.New("decode: trailing data after JSON object")
+		return saasinfo.Provider{}, errors.New("JSON 디코드 실패: JSON 객체 뒤에 데이터가 더 있습니다")
 	}
 	normalizeText(&pf)
 
@@ -160,13 +160,13 @@ func (v *validator) fail(field, format string, args ...any) {
 
 func (v *validator) provider(pf providerFile, file string, now time.Time) saasinfo.Provider {
 	if !idPattern.MatchString(pf.ID) {
-		v.fail("id", "%q must match %s", pf.ID, idPattern)
+		v.fail("id", "%q 는 %s 형식이어야 합니다", pf.ID, idPattern)
 	} else if file != pf.ID+".json" {
-		v.fail("id", "%q does not match file name", pf.ID)
+		v.fail("id", "%q 가 파일명과 다릅니다", pf.ID)
 	}
 	category := saasinfo.Category(pf.Category)
 	if !category.Valid() {
-		v.fail("category", "%q is not an allowed value", pf.Category)
+		v.fail("category", "%q 는 허용되지 않은 값입니다", pf.Category)
 	}
 	v.required("name", pf.Name)
 	v.required("summary", pf.Summary)
@@ -198,7 +198,7 @@ func (v *validator) provider(pf providerFile, file string, now time.Time) saasin
 		r.ProviderID = pf.ID
 		if r.URL != "" {
 			if prev, dup := urls[r.URL]; dup {
-				v.fail(fmt.Sprintf("reviews[%d].url", i), "duplicates reviews[%d] after normalization", prev)
+				v.fail(fmt.Sprintf("reviews[%d].url", i), "정규화 후 reviews[%d] 와 중복됩니다", prev)
 			}
 			urls[r.URL] = i
 		}
@@ -210,11 +210,11 @@ func (v *validator) provider(pf providerFile, file string, now time.Time) saasin
 func (v *validator) review(field string, rf reviewFile, now time.Time) saasinfo.Review {
 	source := saasinfo.SourceType(rf.SourceType)
 	if !source.Valid() {
-		v.fail(field+".source_type", "%q is not an allowed value", rf.SourceType)
+		v.fail(field+".source_type", "%q 는 허용되지 않은 값입니다", rf.SourceType)
 	}
 	sentiment := saasinfo.Sentiment(rf.Sentiment)
 	if !sentiment.Valid() {
-		v.fail(field+".sentiment", "%q is not an allowed value", rf.Sentiment)
+		v.fail(field+".sentiment", "%q 는 허용되지 않은 값입니다", rf.Sentiment)
 	}
 	v.text(field+".source_name", rf.SourceName)
 	v.maxRunes(field+".source_name", rf.SourceName, maxSourceRunes)
@@ -229,11 +229,11 @@ func (v *validator) review(field string, rf reviewFile, now time.Time) saasinfo.
 	published, okP := v.date(field+".published_at", rf.PublishedAt)
 	verified, okV := v.date(field+".verified_at", rf.VerifiedAt)
 	if okP && okV && published.After(verified) {
-		v.fail(field+".published_at", "%s is after verified_at %s", rf.PublishedAt, rf.VerifiedAt)
+		v.fail(field+".published_at", "%s 가 verified_at %s 보다 늦습니다", rf.PublishedAt, rf.VerifiedAt)
 	}
 	today := now.UTC().Truncate(24 * time.Hour)
 	if okV && verified.After(today.AddDate(0, 0, 1)) {
-		v.fail(field+".verified_at", "%s is later than today (UTC) plus one day", rf.VerifiedAt)
+		v.fail(field+".verified_at", "%s 가 오늘(UTC)+1일보다 늦습니다", rf.VerifiedAt)
 	}
 	v.topics(field+".topics", rf.Topics)
 
@@ -245,20 +245,20 @@ func (v *validator) review(field string, rf reviewFile, now time.Time) saasinfo.
 
 func (v *validator) required(field, s string) {
 	if strings.TrimSpace(s) == "" {
-		v.fail(field, "must not be empty")
+		v.fail(field, "비어 있으면 안 됩니다")
 	}
 }
 
 func (v *validator) maxRunes(field, s string, limit int) {
 	if n := utf8.RuneCountInString(s); n > limit {
-		v.fail(field, "has %d characters, limit %d", n, limit)
+		v.fail(field, "%d 자로 제한 %d 자를 넘습니다", n, limit)
 	}
 }
 
 func (v *validator) text(field, s string) {
 	for _, r := range s {
 		if forbiddenRune(r) {
-			v.fail(field, "contains forbidden character %U", r)
+			v.fail(field, "금지 문자 %U 를 포함합니다", r)
 			return
 		}
 	}
@@ -286,7 +286,7 @@ func (v *validator) httpsURL(field, raw string) string {
 	}
 	u, _ := url.Parse(normalized)
 	if u.Scheme != "https" || u.Host == "" {
-		v.fail(field, "%q must be an https URL with a host", raw)
+		v.fail(field, "%q 는 host 가 있는 https URL 이어야 합니다", raw)
 		return ""
 	}
 	return normalized
@@ -294,12 +294,12 @@ func (v *validator) httpsURL(field, raw string) string {
 
 func (v *validator) date(field, s string) (time.Time, bool) {
 	if !datePattern.MatchString(s) {
-		v.fail(field, "%q must be YYYY-MM-DD", s)
+		v.fail(field, "%q 는 YYYY-MM-DD 형식이어야 합니다", s)
 		return time.Time{}, false
 	}
 	t, err := time.Parse(dateLayout, s)
 	if err != nil {
-		v.fail(field, "%q is not a valid date", s)
+		v.fail(field, "%q 는 올바른 날짜가 아닙니다", s)
 		return time.Time{}, false
 	}
 	return t, true
@@ -312,7 +312,7 @@ func (v *validator) points(field string, items []string) {
 		v.required(f, s)
 		v.text(f, s)
 		if seen[s] {
-			v.fail(f, "duplicate %q", s)
+			v.fail(f, "중복 %q", s)
 		}
 		seen[s] = true
 	}
@@ -320,17 +320,17 @@ func (v *validator) points(field string, items []string) {
 
 func (v *validator) topics(field string, topics []string) {
 	if len(topics) == 0 {
-		v.fail(field, "must have at least one topic")
+		v.fail(field, "topic 이 하나 이상 필요합니다")
 		return
 	}
 	seen := map[string]bool{}
 	for i, t := range topics {
 		f := fmt.Sprintf("%s[%d]", field, i)
 		if !topicPattern.MatchString(t) {
-			v.fail(f, "%q must be lowercase kebab-case", t)
+			v.fail(f, "%q 는 소문자 kebab-case 여야 합니다", t)
 		}
 		if seen[t] {
-			v.fail(f, "duplicate %q", t)
+			v.fail(f, "중복 %q", t)
 		}
 		seen[t] = true
 	}

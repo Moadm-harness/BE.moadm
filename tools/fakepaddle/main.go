@@ -39,7 +39,7 @@ func run(args []string) error {
 		return err
 	}
 	if *key == "" {
-		return errors.New("-key or FAKE_PADDLE_API_KEY is required")
+		return errors.New("-key 또는 FAKE_PADDLE_API_KEY 가 필요합니다")
 	}
 
 	fake := paddletest.New(*key)
@@ -47,7 +47,7 @@ func run(args []string) error {
 		id, rest, ok := strings.Cut(s, "=")
 		status, prices, _ := strings.Cut(rest, ":")
 		if !ok || id == "" || status == "" {
-			return fmt.Errorf("invalid -sub %q, want id=status:price1,price2", s)
+			return fmt.Errorf("잘못된 -sub %q, 형식: id=status:price1,price2", s)
 		}
 		var priceIDs []string
 		if prices != "" {
@@ -59,7 +59,7 @@ func run(args []string) error {
 		id, raw, ok := strings.Cut(c, "=")
 		code, err := strconv.Atoi(raw)
 		if !ok || id == "" || err != nil {
-			return fmt.Errorf("invalid -code %q, want id=httpStatus", c)
+			return fmt.Errorf("잘못된 -code %q, 형식: id=httpStatus", c)
 		}
 		fake.SetResponseCode(id, code)
 	}

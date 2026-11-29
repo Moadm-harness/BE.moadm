@@ -14,7 +14,7 @@ import (
 )
 
 // ErrSchemaTooNew is returned by Migrate when the database holds a newer module version than the code.
-var ErrSchemaTooNew = errors.New("database schema is newer than code")
+var ErrSchemaTooNew = errors.New("DB schema 가 코드보다 새 버전입니다")
 
 const maxConns = 4
 

@@ -19,10 +19,10 @@ const (
 )
 
 var (
-	ErrNotFound              = errors.New("paddle: subscription not found")
-	ErrUnauthorized          = errors.New("paddle: unauthorized")
-	ErrUnavailable           = errors.New("paddle: unavailable")
-	ErrInvalidSubscriptionID = errors.New("paddle: invalid subscription id")
+	ErrNotFound              = errors.New("paddle: 구독 없음")
+	ErrUnauthorized          = errors.New("paddle: 인증 실패")
+	ErrUnavailable           = errors.New("paddle: 사용 불가")
+	ErrInvalidSubscriptionID = errors.New("paddle: 잘못된 구독 id")
 )
 
 const (

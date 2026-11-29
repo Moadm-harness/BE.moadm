@@ -60,16 +60,16 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 func (c Config) validate() error {
 	var errs []error
 	if c.PaddleAPIKey == "" {
-		errs = append(errs, errors.New("PADDLE_API_KEY is required"))
+		errs = append(errs, errors.New("PADDLE_API_KEY 는 필수입니다"))
 	}
 	if len(c.AllowedPriceIDs) == 0 {
-		errs = append(errs, errors.New("PADDLE_ALLOWED_PRICE_IDS needs at least one price id"))
+		errs = append(errs, errors.New("PADDLE_ALLOWED_PRICE_IDS 에 price id 가 하나 이상 필요합니다"))
 	}
 	if c.Addr == "" {
-		errs = append(errs, errors.New("ADDR is required"))
+		errs = append(errs, errors.New("ADDR 는 필수입니다"))
 	}
 	if c.DBPath == "" {
-		errs = append(errs, errors.New("DB_PATH is required"))
+		errs = append(errs, errors.New("DB_PATH 는 필수입니다"))
 	}
 	if _, err := c.paddleBaseURL(); err != nil {
 		errs = append(errs, err)
@@ -83,7 +83,7 @@ func (c Config) paddleBaseURL() (string, error) {
 		env = PaddleEnvSandbox
 	}
 	if env != PaddleEnvSandbox && env != PaddleEnvProduction {
-		return "", fmt.Errorf("PADDLE_ENV must be %s or %s, got %q", PaddleEnvSandbox, PaddleEnvProduction, c.PaddleEnv)
+		return "", fmt.Errorf("PADDLE_ENV 는 %s 또는 %s 여야 합니다, 입력값 %q", PaddleEnvSandbox, PaddleEnvProduction, c.PaddleEnv)
 	}
 	if c.PaddleBaseURL == "" {
 		if env == PaddleEnvProduction {
@@ -94,13 +94,13 @@ func (c Config) paddleBaseURL() (string, error) {
 	// Why: the URL may carry userinfo credentials, so errors show only the redacted form.
 	u, err := url.Parse(c.PaddleBaseURL)
 	if err != nil {
-		return "", errors.New("PADDLE_BASE_URL must be an absolute http(s) URL")
+		return "", errors.New("PADDLE_BASE_URL 은 절대 http(s) URL 이어야 합니다")
 	}
 	if u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
-		return "", fmt.Errorf("PADDLE_BASE_URL must be an absolute http(s) URL, got %q", u.Redacted())
+		return "", fmt.Errorf("PADDLE_BASE_URL 은 절대 http(s) URL 이어야 합니다, 입력값 %q", u.Redacted())
 	}
 	if env == PaddleEnvProduction && u.Scheme != "https" {
-		return "", errors.New("PADDLE_BASE_URL must use https when PADDLE_ENV=production")
+		return "", errors.New("PADDLE_ENV=production 이면 PADDLE_BASE_URL 은 https 를 사용해야 합니다")
 	}
 	return c.PaddleBaseURL, nil
 }
