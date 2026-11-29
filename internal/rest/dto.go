@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/Moadm-harness/BE.moadm/internal/domain/kit"
+	"github.com/Moadm-harness/BE.moadm/internal/domain/preset"
 	"github.com/Moadm-harness/BE.moadm/internal/domain/survey"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/clock"
 	"github.com/Moadm-harness/BE.moadm/internal/platform/token"
@@ -153,6 +154,70 @@ type remoteFragmentResponse struct {
 	Instruction string `json:"instruction"`
 }
 
+type presetPatchRequest struct {
+	Title       *string `json:"title"`
+	Description *string `json:"description"`
+	PriceKrw    *int64  `json:"priceKrw"`
+	Listed      *bool   `json:"listed"`
+}
+
+type rejectRequest struct {
+	Reason *string `json:"reason"`
+}
+
+type presetResponse struct {
+	PresetID    string `json:"presetId"`
+	SellerID    string `json:"sellerId"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	PriceKrw    int64  `json:"priceKrw"`
+	CreatedAt   string `json:"createdAt"`
+	UpdatedAt   string `json:"updatedAt"`
+}
+
+type latestVersionResponse struct {
+	VersionID    string  `json:"versionId"`
+	Status       string  `json:"status"`
+	RejectReason *string `json:"rejectReason"`
+	SourceType   string  `json:"sourceType"`
+	CreatedAt    string  `json:"createdAt"`
+}
+
+type myPresetResponse struct {
+	presetResponse
+	Listed            bool                  `json:"listed"`
+	ApprovedVersionID *string               `json:"approvedVersionId"`
+	LatestVersion     latestVersionResponse `json:"latestVersion"`
+}
+
+type versionResponse struct {
+	VersionID    string  `json:"versionId"`
+	PresetID     string  `json:"presetId"`
+	SourceType   string  `json:"sourceType"`
+	RepoURL      *string `json:"repoUrl"`
+	RepoRef      *string `json:"repoRef"`
+	FileSize     int64   `json:"fileSize"`
+	SHA256       string  `json:"sha256"`
+	Status       string  `json:"status"`
+	RejectReason *string `json:"rejectReason"`
+	CreatedAt    string  `json:"createdAt"`
+}
+
+type presetListResponse struct {
+	Presets    []presetResponse `json:"presets"`
+	NextCursor *string          `json:"nextCursor"`
+}
+
+type myPresetListResponse struct {
+	Presets    []myPresetResponse `json:"presets"`
+	NextCursor *string            `json:"nextCursor"`
+}
+
+type versionListResponse struct {
+	Versions   []versionResponse `json:"versions"`
+	NextCursor *string           `json:"nextCursor"`
+}
+
 func answersFrom(raw map[string][]string) (survey.Answers, error) {
 	if raw == nil {
 		return nil, httpx.ErrInvalidRequest
@@ -172,6 +237,95 @@ func kitIDFrom(r *http.Request) (string, error) {
 		return "", kit.ErrNotFound
 	}
 	return id, nil
+}
+
+func presetIDFrom(r *http.Request) (string, error) {
+	id := r.PathValue("presetId")
+	if !token.IsUUID(id) {
+		return "", preset.ErrNotFound
+	}
+	return id, nil
+}
+
+func versionIDFrom(r *http.Request) (string, error) {
+	id := r.PathValue("versionId")
+	if !token.IsUUID(id) {
+		return "", preset.ErrVersionNotFound
+	}
+	return id, nil
+}
+
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func toPresetResponse(p preset.Preset) presetResponse {
+	return presetResponse{
+		PresetID:    p.ID,
+		SellerID:    p.SellerID,
+		Title:       p.Title,
+		Description: p.Description,
+		PriceKrw:    p.PriceKrw,
+		CreatedAt:   clock.Format(p.CreatedAt),
+		UpdatedAt:   clock.Format(p.UpdatedAt),
+	}
+}
+
+func toMyPresetResponse(d preset.Detail) myPresetResponse {
+	return myPresetResponse{
+		presetResponse:    toPresetResponse(d.Preset),
+		Listed:            d.Listed,
+		ApprovedVersionID: optional(d.ApprovedVersionID),
+		LatestVersion: latestVersionResponse{
+			VersionID:    d.Latest.ID,
+			Status:       string(d.Latest.Status),
+			RejectReason: optional(d.Latest.RejectReason),
+			SourceType:   string(d.Latest.SourceType),
+			CreatedAt:    clock.Format(d.Latest.CreatedAt),
+		},
+	}
+}
+
+func toVersionResponse(v preset.Version) versionResponse {
+	return versionResponse{
+		VersionID:    v.ID,
+		PresetID:     v.PresetID,
+		SourceType:   string(v.SourceType),
+		RepoURL:      optional(v.RepoURL),
+		RepoRef:      optional(v.RepoRef),
+		FileSize:     v.FileSize,
+		SHA256:       v.SHA256,
+		Status:       string(v.Status),
+		RejectReason: optional(v.RejectReason),
+		CreatedAt:    clock.Format(v.CreatedAt),
+	}
+}
+
+func toPresetListResponse(items []preset.Preset, next *preset.Cursor) presetListResponse {
+	out := presetListResponse{Presets: make([]presetResponse, 0, len(items)), NextCursor: encodeCursor(next)}
+	for _, p := range items {
+		out.Presets = append(out.Presets, toPresetResponse(p))
+	}
+	return out
+}
+
+func toMyPresetListResponse(items []preset.Detail, next *preset.Cursor) myPresetListResponse {
+	out := myPresetListResponse{Presets: make([]myPresetResponse, 0, len(items)), NextCursor: encodeCursor(next)}
+	for _, d := range items {
+		out.Presets = append(out.Presets, toMyPresetResponse(d))
+	}
+	return out
+}
+
+func toVersionListResponse(items []preset.Version, next *preset.Cursor) versionListResponse {
+	out := versionListResponse{Versions: make([]versionResponse, 0, len(items)), NextCursor: encodeCursor(next)}
+	for _, v := range items {
+		out.Versions = append(out.Versions, toVersionResponse(v))
+	}
+	return out
 }
 
 func toSurveyResponse(s *survey.Survey) surveyResponse {

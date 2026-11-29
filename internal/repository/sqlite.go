@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"modernc.org/sqlite"
@@ -16,12 +17,43 @@ type rowScanner interface {
 	Scan(dest ...any) error
 }
 
+const uniqueFailedPrefix = "UNIQUE constraint failed: "
+
 func isUniqueViolation(err error) bool {
 	var se *sqlite.Error
 	if !errors.As(err, &se) {
 		return false
 	}
 	return se.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE || se.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY
+}
+
+// Why: SQLite names the columns, not the index, of a failed unique constraint, so the column list tells the constraints apart.
+func isUniqueViolationOn(err error, columns ...string) bool {
+	if !isUniqueViolation(err) {
+		return false
+	}
+	_, failed, ok := strings.Cut(err.Error(), uniqueFailedPrefix)
+	if !ok {
+		return false
+	}
+	if i := strings.LastIndex(failed, " ("); i >= 0 {
+		failed = failed[:i]
+	}
+	return failed == strings.Join(columns, ", ")
+}
+
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 func parseTime(column, value string) (time.Time, error) {

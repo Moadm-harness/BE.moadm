@@ -11,19 +11,30 @@ import (
 
 const defaultBodyLimit = 64 << 10
 
+// Why: mux.Handle and the body limit table use the same constants, so a typo cannot drop a route's limit.
+const (
+	patternCreatePreset  = "POST /v1/presets"
+	patternSubmitVersion = "POST /v1/presets/{presetId}/versions"
+)
+
 type routes struct {
-	auth       *rest.AuthHandler
-	survey     *rest.SurveyHandler
-	kits       *rest.KitHandler
-	connection *rest.ConnectionHandler
-	remote     *rest.RemoteHandler
-	requireJWT func(http.Handler) http.Handler
-	requireKey func(http.Handler) http.Handler
+	auth         *rest.AuthHandler
+	survey       *rest.SurveyHandler
+	kits         *rest.KitHandler
+	connection   *rest.ConnectionHandler
+	remote       *rest.RemoteHandler
+	presets      *rest.PresetHandler
+	reviews      *rest.PresetReviewHandler
+	requireJWT   func(http.Handler) http.Handler
+	requireKey   func(http.Handler) http.Handler
+	requireAdmin func(http.Handler) http.Handler
+	submitLimit  int64
 }
 
 func newRouter(rt routes, log *slog.Logger) http.Handler {
 	jwt := func(h http.HandlerFunc) http.Handler { return rt.requireJWT(h) }
 	secretJWT := func(h http.HandlerFunc) http.Handler { return middleware.NoStore(rt.requireJWT(h)) }
+	admin := func(h http.HandlerFunc) http.Handler { return rt.requireJWT(rt.requireAdmin(h)) }
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz)
@@ -41,7 +52,25 @@ func newRouter(rt routes, log *slog.Logger) http.Handler {
 	mux.Handle("POST /v1/account/key", secretJWT(rt.connection.RotateKey))
 	mux.Handle("DELETE /v1/account/key", jwt(rt.connection.RevokeKey))
 	mux.Handle("GET /v1/remote/kits/{kitId}", middleware.NoStore(rt.requireKey(http.HandlerFunc(rt.remote.Get))))
-	return jsonFallback(mux, map[string]int64{}, log)
+
+	mux.HandleFunc("GET /v1/presets", rt.presets.ListPublic)
+	mux.HandleFunc("GET /v1/presets/{presetId}", rt.presets.GetPublic)
+	mux.Handle(patternCreatePreset, jwt(rt.presets.Create))
+	mux.Handle("PATCH /v1/presets/{presetId}", jwt(rt.presets.Update))
+	mux.Handle("DELETE /v1/presets/{presetId}", jwt(rt.presets.Delete))
+	mux.Handle(patternSubmitVersion, jwt(rt.presets.SubmitVersion))
+	mux.Handle("GET /v1/presets/{presetId}/download", jwt(rt.presets.Download))
+	mux.Handle("GET /v1/account/presets", jwt(rt.presets.ListMine))
+	mux.Handle("GET /v1/admin/preset-versions", admin(rt.reviews.List))
+	mux.Handle("GET /v1/admin/preset-versions/{versionId}/download", admin(rt.reviews.Download))
+	mux.Handle("POST /v1/admin/preset-versions/{versionId}/approve", admin(rt.reviews.Approve))
+	mux.Handle("POST /v1/admin/preset-versions/{versionId}/reject", admin(rt.reviews.Reject))
+
+	limits := map[string]int64{
+		patternCreatePreset:  rt.submitLimit,
+		patternSubmitVersion: rt.submitLimit,
+	}
+	return jsonFallback(mux, limits, log)
 }
 
 func healthz(w http.ResponseWriter, _ *http.Request) {

@@ -37,6 +37,24 @@ type AccountKeyRepository interface {
 	FindAccountIDByHash(ctx context.Context, hash string) (string, error)
 }
 
+// PresetRepository stores presets and their versions. A method that changes several rows runs in one transaction.
+type PresetRepository interface {
+	InsertWithVersion(ctx context.Context, p preset.Preset, v preset.Version) error
+	InsertVersion(ctx context.Context, sellerID string, v preset.Version) (preset.Detail, error)
+	Update(ctx context.Context, id, sellerID string, ch preset.Changes) (preset.Detail, error)
+	SoftDelete(ctx context.Context, id, sellerID string, at time.Time) error
+	ApproveVersion(ctx context.Context, versionID, reviewerID string, at time.Time) (preset.Version, error)
+	RejectVersion(ctx context.Context, versionID, reviewerID, reason string, at time.Time) (preset.Version, error)
+	FindByID(ctx context.Context, id string) (preset.Preset, error)
+	FindPublic(ctx context.Context, id string) (preset.Preset, error)
+	HasPendingVersion(ctx context.Context, presetID string) (bool, error)
+	FindReviewVersion(ctx context.Context, versionID string) (preset.Version, error)
+	FindVersionOf(ctx context.Context, presetID, versionID string) (preset.Version, error)
+	ListPublic(ctx context.Context, page preset.Page) ([]preset.Preset, error)
+	ListBySeller(ctx context.Context, sellerID string, page preset.Page) ([]preset.Detail, error)
+	ListVersions(ctx context.Context, status preset.Status, page preset.Page) ([]preset.Version, error)
+}
+
 // FileStore keeps preset files: Stage writes to temporary storage, Open reads a committed file.
 type FileStore interface {
 	Stage(ctx context.Context, r io.Reader, maxBytes int64) (preset.StagedFile, error)
