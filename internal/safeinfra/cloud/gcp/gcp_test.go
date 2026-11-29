@@ -793,3 +793,126 @@ func TestSessionGet_EC16(t *testing.T) {
 		t.Errorf("compute GetInstance calls = %d, want 1 (an instance id of another region is rejected without a call)", c.gets)
 	}
 }
+
+func TestSessionLabel_AC08(t *testing.T) {
+	ctx := context.Background()
+	applied := map[string]string{"env": "prod", "team": "infra"}
+	wantMerged := map[string]string{"env": "prod", "team": "infra", "owner": "ops"}
+	wantPrevious := map[string]*string{"env": nil, "team": strp("core")}
+
+	t.Run("인스턴스는 기존 라벨과 합친 전체와 fingerprint를 보낸다", func(t *testing.T) {
+		vm := inst(testRegion+"-a", "web-1", "RUNNING")
+		vm.Labels = map[string]string{"team": "core", "owner": "ops"}
+		c := &computeMock{instances: []*compute.Instance{vm}}
+		s := openSession(t, testRegion, gcpprovider.Clients{Compute: c})
+
+		got, err := s.LabelInstance(ctx, testRegion+"-a/web-1", applied)
+
+		if err != nil {
+			t.Fatalf("LabelInstance error = %v", err)
+		}
+		if len(c.setLabels) != 1 || c.setLabels[0].zone != testRegion+"-a" || c.setLabels[0].name != "web-1" ||
+			!reflect.DeepEqual(c.setLabels[0].req.Labels, wantMerged) || c.setLabels[0].req.LabelFingerprint != "fp-web-1" {
+			t.Fatalf("setLabels calls = %+v, want one call with %v and fingerprint fp-web-1", c.setLabels, wantMerged)
+		}
+		expectTagResult(t, got, testRegion+"-a/web-1", applied, wantPrevious)
+	})
+
+	t.Run("버킷은 합친 라벨로 patch한다", func(t *testing.T) {
+		st := &storageMock{buckets: []*storage.Bucket{{Name: "logs", Location: "ASIA-NORTHEAST3", Labels: map[string]string{"team": "core", "owner": "ops"}}}}
+		s := openSession(t, testRegion, gcpprovider.Clients{Storage: st})
+
+		got, err := s.LabelBucket(ctx, "logs", applied)
+
+		if err != nil {
+			t.Fatalf("LabelBucket error = %v", err)
+		}
+		if len(st.patches) != 1 || st.patches[0].name != "logs" || !reflect.DeepEqual(st.patches[0].labels, wantMerged) {
+			t.Fatalf("bucket patches = %+v, want one patch with %v", st.patches, wantMerged)
+		}
+		expectTagResult(t, got, "logs", applied, wantPrevious)
+	})
+
+	t.Run("Cloud SQL은 합친 user label로 patch한다", func(t *testing.T) {
+		sq := &sqlMock{instances: []*sqladmin.DatabaseInstance{{Name: "db-prod", Region: testRegion,
+			Settings: &sqladmin.Settings{UserLabels: map[string]string{"team": "core", "owner": "ops"}}}}}
+		s := openSession(t, testRegion, gcpprovider.Clients{SQL: sq})
+
+		got, err := s.LabelSQLInstance(ctx, "db-prod", applied)
+
+		if err != nil {
+			t.Fatalf("LabelSQLInstance error = %v", err)
+		}
+		if len(sq.patches) != 1 || sq.patches[0].name != "db-prod" || !reflect.DeepEqual(sq.patches[0].labels, wantMerged) {
+			t.Fatalf("SQL patches = %+v, want one patch with %v", sq.patches, wantMerged)
+		}
+		expectTagResult(t, got, "db-prod", applied, wantPrevious)
+	})
+
+	t.Run("다른 region의 자원은 수정 호출 없이 RESOURCE_NOT_FOUND", func(t *testing.T) {
+		c := &computeMock{instances: []*compute.Instance{inst("us-central1-a", "web-1", "RUNNING")}}
+		st := &storageMock{buckets: []*storage.Bucket{{Name: "us-logs", Location: "US-CENTRAL1"}}}
+		sq := &sqlMock{instances: []*sqladmin.DatabaseInstance{{Name: "db-us", Region: "us-central1"}}}
+		s := openSession(t, testRegion, gcpprovider.Clients{Compute: c, Storage: st, SQL: sq})
+		_, err1 := s.LabelInstance(ctx, "us-central1-a/web-1", applied)
+		_, err2 := s.LabelBucket(ctx, "us-logs", applied)
+		_, err3 := s.LabelSQLInstance(ctx, "db-us", applied)
+		for _, err := range []error{err1, err2, err3} {
+			_ = expectCloudError(t, err, cloud.CodeNotFound)
+		}
+		if len(c.setLabels)+len(st.patches)+len(sq.patches) != 0 {
+			t.Errorf("label calls = %d, want 0", len(c.setLabels)+len(st.patches)+len(sq.patches))
+		}
+	})
+}
+
+func expectTagResult(t *testing.T, got cloud.TagResult, id string, applied map[string]string, previous map[string]*string) {
+	t.Helper()
+	if got.ID != id || !reflect.DeepEqual(got.Applied, applied) || len(got.Previous) != len(previous) {
+		t.Fatalf("result = %+v, want id %s, applied %v, previous keys of %v", got, id, applied, applied)
+	}
+	for k, w := range previous {
+		g, ok := got.Previous[k]
+		if !ok || (w == nil) != (g == nil) || (w != nil && *g != *w) {
+			t.Errorf("previous[%q] = %v, want %v", k, g, w)
+		}
+	}
+}
+
+func strp(s string) *string { return &s }
+
+func TestSessionStart_AC09(t *testing.T) {
+	c := &computeMock{instances: []*compute.Instance{inst(testRegion+"-a", "web-1", "TERMINATED")}}
+	s := openSession(t, testRegion, gcpprovider.Clients{Compute: c})
+
+	got, err := s.StartInstance(context.Background(), testRegion+"-a/web-1")
+
+	if err != nil {
+		t.Fatalf("StartInstance error = %v", err)
+	}
+	if !slices.Equal(c.starts, []string{testRegion + "-a/web-1"}) {
+		t.Fatalf("start calls = %v, want one call", c.starts)
+	}
+	want := cloud.StartResult{ID: testRegion + "-a/web-1", PreviousState: "TERMINATED", State: "PROVISIONING", Changed: true}
+	if got != want {
+		t.Errorf("result = %+v, want %+v (state read again after the start call)", got, want)
+	}
+}
+
+func TestSessionStart_EC14(t *testing.T) {
+	c := &computeMock{instances: []*compute.Instance{inst(testRegion+"-a", "web-1", "RUNNING")}}
+	s := openSession(t, testRegion, gcpprovider.Clients{Compute: c})
+
+	got, err := s.StartInstance(context.Background(), testRegion+"-a/web-1")
+
+	if err != nil {
+		t.Fatalf("StartInstance error = %v", err)
+	}
+	if len(c.starts) != 0 {
+		t.Fatalf("start calls = %v, want none", c.starts)
+	}
+	want := cloud.StartResult{ID: testRegion + "-a/web-1", PreviousState: "RUNNING", State: "RUNNING", Changed: false}
+	if got != want {
+		t.Errorf("result = %+v, want %+v", got, want)
+	}
+}

@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -289,4 +290,120 @@ func TestGCPGetNotFound_EC16(t *testing.T) {
 			expectToolError(t, callTool(t, a.cs, tc.tool, gcpArgs("gcp-prod", "id", tc.id)), "RESOURCE_NOT_FOUND")
 		})
 	}
+}
+
+func TestGCPLabelTools_AC08(t *testing.T) {
+	g := newFakeGCP()
+	e := newEnv(t, withGCP(g))
+	a := e.newMixedActor(t, "a@example.com", nil, []string{"gcp-prod"})
+	applied := map[string]string{"env": "prod", "team": "infra"}
+	cases := []tagTarget{
+		{"gcp_label_instance", "LabelInstance", g.instances[0].ID},
+		{"gcp_label_bucket", "LabelBucket", g.buckets[0].ID},
+		{"gcp_label_sql_instance", "LabelSQLInstance", g.sql[0].ID},
+	}
+	for _, tc := range cases {
+		t.Run(tc.tool, func(t *testing.T) {
+			calls, audits := len(g.labelCallsSoFar()), e.count(t, "audit_logs")
+
+			res := callTool(t, a.cs, tc.tool, gcpArgs("gcp-prod", "id", tc.id, "labels", map[string]any{"env": "prod", "team": "infra"}))
+
+			expectTagResult(t, res, tc.id, applied, map[string]*string{"env": nil, "team": ptr("core")})
+			got := g.labelCallsSoFar()[calls:]
+			if len(got) != 1 || got[0].method != tc.method || got[0].id != tc.id || !maps.Equal(got[0].tags, applied) {
+				t.Errorf("provider label calls = %+v, want one %s(%s, %v)", got, tc.method, tc.id, applied)
+			}
+			expectAudit(t, e, audits, a.browser.userID, tc.tool, "gcp-prod", "success", "")
+		})
+	}
+}
+
+func TestGCPStartTool_AC09(t *testing.T) {
+	g := newFakeGCP()
+	e := newEnv(t, withGCP(g))
+	a := e.newMixedActor(t, "a@example.com", nil, []string{"gcp-prod"})
+	id := g.instances[5].ID
+	g.setInstanceStatus(id, "TERMINATED")
+	audits := e.count(t, "audit_logs")
+
+	res := callTool(t, a.cs, "gcp_start_instance", gcpArgs("gcp-prod", "id", id))
+
+	expectToolOK(t, res)
+	if !decodeField[bool](t, res, "changed") || res.str("previous_state") != "TERMINATED" || res.str("state") != "PROVISIONING" || res.str("id") != id {
+		t.Errorf("result = %s, want id %s, previous_state TERMINATED, state PROVISIONING, changed true", res.all, id)
+	}
+	if got := g.startCallsSoFar(); len(got) != 1 || got[0] != id {
+		t.Errorf("provider start calls = %v, want [%s]", got, id)
+	}
+	expectAudit(t, e, audits, a.browser.userID, "gcp_start_instance", "gcp-prod", "success", "")
+}
+
+func TestGCPWriteProviderError_AC16(t *testing.T) {
+	g := newFakeGCP()
+	e := newEnv(t, withGCP(g))
+	a := e.newMixedActor(t, "a@example.com", nil, []string{"gcp-prod"})
+	const message = "Required 'compute.instances.setLabels' permission for 'projects/safeinfra-test-123'"
+	g.setCallErr(&cloud.Error{Code: cloud.CodeGCPAccessDenied, Message: message})
+	audits := e.count(t, "audit_logs")
+
+	res := callTool(t, a.cs, "gcp_label_instance", gcpArgs("gcp-prod", "id", g.instances[0].ID, "labels", map[string]any{"env": "prod"}))
+
+	expectToolError(t, res, "GCP_ACCESS_DENIED")
+	if !strings.Contains(res.str("message"), message) {
+		t.Errorf("message = %q, want the GCP message", res.str("message"))
+	}
+	expectAudit(t, e, audits, a.browser.userID, "gcp_label_instance", "gcp-prod", "failed", "GCP_ACCESS_DENIED")
+}
+
+func TestGCPLabelArguments_EC10(t *testing.T) {
+	g := newFakeGCP()
+	e := newEnv(t, withGCP(g))
+	a := e.newMixedActor(t, "a@example.com", nil, []string{"gcp-prod"})
+	id := g.instances[0].ID
+	cases := []struct {
+		name string
+		args map[string]any
+	}{
+		{"labels 없음", gcpArgs("gcp-prod", "id", id)},
+		{"tags로 보냄", gcpArgs("gcp-prod", "id", id, "tags", map[string]any{"env": "prod"})},
+		{"0개", gcpArgs("gcp-prod", "id", id, "labels", map[string]any{})},
+		{"key 대문자", gcpArgs("gcp-prod", "id", id, "labels", map[string]any{"Env": "prod"})},
+		{"key가 숫자로 시작", gcpArgs("gcp-prod", "id", id, "labels", map[string]any{"1env": "prod"})},
+		{"key 64자", gcpArgs("gcp-prod", "id", id, "labels", map[string]any{"k" + strings.Repeat("e", 63): "prod"})},
+		{"value 대문자", gcpArgs("gcp-prod", "id", id, "labels", map[string]any{"env": "Prod"})},
+		{"value 64자", gcpArgs("gcp-prod", "id", id, "labels", map[string]any{"env": strings.Repeat("v", 64)})},
+		{"value에 공백", gcpArgs("gcp-prod", "id", id, "labels", map[string]any{"env": "pr od"})},
+		{"값이 null", gcpArgs("gcp-prod", "id", id, "labels", map[string]any{"env": nil})},
+		{"값이 bool", gcpArgs("gcp-prod", "id", id, "labels", map[string]any{"env": true})},
+	}
+	calls, audits := g.calls(), e.count(t, "audit_logs")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			expectToolError(t, callTool(t, a.cs, "gcp_label_instance", tc.args), "INVALID_ARGUMENT")
+		})
+	}
+	if d := g.calls() - calls; d != 0 {
+		t.Errorf("GCP calls = %d, want 0", d)
+	}
+	if n := e.count(t, "audit_logs"); n != audits {
+		t.Errorf("audit_logs = %d, want %d (no row)", n, audits)
+	}
+}
+
+func TestGCPStartRunning_EC14(t *testing.T) {
+	g := newFakeGCP()
+	e := newEnv(t, withGCP(g))
+	a := e.newMixedActor(t, "a@example.com", nil, []string{"gcp-prod"})
+	audits := e.count(t, "audit_logs")
+
+	res := callTool(t, a.cs, "gcp_start_instance", gcpArgs("gcp-prod", "id", g.instances[0].ID))
+
+	expectToolOK(t, res)
+	if decodeField[bool](t, res, "changed") || res.str("previous_state") != "RUNNING" || res.str("state") != "RUNNING" {
+		t.Errorf("result = %s, want previous_state RUNNING, state RUNNING, changed false", res.all)
+	}
+	if got := g.startCallsSoFar(); len(got) != 0 {
+		t.Errorf("provider start calls = %v, want none", got)
+	}
+	expectAudit(t, e, audits, a.browser.userID, "gcp_start_instance", "gcp-prod", "success", "")
 }

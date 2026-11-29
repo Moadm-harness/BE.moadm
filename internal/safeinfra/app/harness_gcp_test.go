@@ -232,6 +232,28 @@ func (f *fakeGCP) enter() error {
 	return f.callErr
 }
 
+func (f *fakeGCP) labelCallsSoFar() []tagCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.labelCalls)
+}
+
+func (f *fakeGCP) startCallsSoFar() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.startCalls)
+}
+
+func (f *fakeGCP) setInstanceStatus(id, status string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.instances {
+		if f.instances[i].ID == id {
+			f.instances[i].Status = status
+		}
+	}
+}
+
 func (f *fakeGCP) labelsRef(method, id string) *map[string]string {
 	switch method {
 	case "LabelBucket":
