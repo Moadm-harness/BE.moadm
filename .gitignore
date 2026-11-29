@@ -1,0 +1,10 @@
+*.exe
+*.test
+*.out
+/moadm-vault
+/server
+.env
+vault.json
+access.log
+coverage.*
+*.coverprofile
